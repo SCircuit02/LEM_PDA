@@ -22,7 +22,8 @@ CODE/
   QA_LAB/                       tester de laboratorio QA Bot (tiene su propio README)
     V0.0.4/qa_bot_v0_0_4/
     V0.1.0.0/qa_bot_v0_1_0_0/
-    V0.1.0.0/sim_pc/            simulador en PC del QA Bot
+    V0.1.0.1/qa_bot_v0_1_0_1/
+    V0.1.0.1/sim_pc/            simulador en PC del QA Bot
 DOCS/                           manual y pinout del QC LemBot
 ```
 
@@ -47,6 +48,7 @@ DOCS/                           manual y pinout del QC LemBot
 
 | Versión | Carpeta | Nota |
 |---|---|---|
+| 0.1.0.1 | `CODE/QA_LAB/V0.1.0.1/qa_bot_v0_1_0_1/` | referencias de una placa mininodo buena (±5 %) y revisión de ADCBAT |
 | 0.1.0.0 | `CODE/QA_LAB/V0.1.0.0/qa_bot_v0_1_0_0/` | detección de placas hijas, INA228, tests de mininodo e hidroestático |
 | 0.0.4 | `CODE/QA_LAB/V0.0.4/qa_bot_v0_0_4/` | versión original |
 

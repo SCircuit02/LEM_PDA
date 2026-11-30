@@ -1,10 +1,10 @@
-// Simulador en PC del LEM QA Bot v0.1.0.0.
+// Simulador en PC del LEM QA Bot v0.1.0.1.
 // Compila el .ino real contra mocks del core ESP8266, del bus I2C (INA219 e
 // INA228 por registros), del ADS1115 y del LCD, y corre escenarios de prueba.
 //
 //   ./correr.sh            (o ver el comando dentro)
 
-#include "../qa_bot_v0_1_0_0/qa_bot_v0_1_0_0.ino"
+#include "../qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino"
 
 #include <algorithm>
 #include <cstdlib>
@@ -185,21 +185,24 @@ void conectar(float r) {
 // ---------------------------------------------------------------------
 //  Modelos de placas
 // ---------------------------------------------------------------------
+// Placa mininodo buena, con los valores medidos en el tester real (fotos del 2026-11-30).
 struct ModeloMininodo {
-  float vin = 9.02f, vbat = 4.18f, diodo = 0.69f, vcc = 3.30f, adbRazon = 0.5f;
-  float i1mA = 3.40f, i2uAconVin = 500.0f, i2uAsoloBat = 3900.0f;
+  float vin = 9.06f, vbat = 4.09f, diodo = 0.21f, caidaVin = 0.21f, vcc = 3.28f;
+  float vinFuga = 0.48f;          // A0_0 con rele Vin abierto y BAT cerrado
+  float adbRazon = 0.157f;        // divisor de ADCBAT
+  float i1mA = 2.10f, i2uAconVin = 480.0f, i2uAsoloBat = 423.0f;
   bool diodoAbierto = false;
 } mm;
 
 float mnVsys() {
-  if (releVinOn()) return mm.vin - 0.02f;
+  if (releVinOn()) return mm.vin - mm.caidaVin;
   if (releBatOn() && !mm.diodoAbierto) return mm.vbat - mm.diodo;
   return 0.0f;
 }
 
 void cargarMininodo() {
   M.vA0 = [](int i) -> float {
-    float vin = releVinOn() ? mm.vin : 0.0f;
+    float vin = releVinOn() ? mm.vin : (releBatOn() ? mm.vinFuga : 0.0f);
     float vsys = mnVsys();
     float vcc = (vsys > 3.45f) ? mm.vcc : std::max(0.0f, vsys - 0.15f);
     switch (i) {
@@ -377,10 +380,14 @@ void pruebaMininodoBueno() {
   CHECK(lcdContiene("APROBADO"), "texto aprobado");
   float i2 = mnMed[MF_BAT_VIN][MV_I2];
   float i1 = mnMed[MF_BAT_VIN][MV_I1];
-  printf("  I1 = %.3f mA (real 3,400)   I2 = %.1f uA (real 500,0)\n", i1, i2);
-  CHECK(fabsf(i1 - 3.40f) < 0.06f, "I1 %.3f", i1);
-  CHECK(fabsf(i2 - 500.0f) < 8.0f, "I2 %.1f", i2);
-  CHECK(fabsf(mnMed[MF_BAT][MV_VSYS] - 3.49f) < 0.01f, "Vsys sin Vin %.3f", mnMed[MF_BAT][MV_VSYS]);
+  printf("  I1 = %.3f mA (real 2,100)   I2 = %.1f uA (real 480,0)\n", i1, i2);
+  CHECK(fabsf(i1 - 2.10f) < 0.06f, "I1 %.3f", i1);
+  CHECK(fabsf(i2 - 480.0f) < 8.0f, "I2 %.1f", i2);
+  CHECK(fabsf(mnMed[MF_BAT][MV_VSYS] - 3.88f) < 0.01f, "Vsys sin Vin %.3f", mnMed[MF_BAT][MV_VSYS]);
+  CHECK(mnEval[CK_ADB_1] && mnOk[CK_ADB_1] && mnOk[CK_ADB_2], "ADCBAT/Vbat evaluado y bueno");
+  float adb = mnMed[MF_BAT_VIN][MV_ADB];
+  printf("  ADCBAT = %.4f V con Vbat %.2f V (razon %.4f)\n", adb, mnMed[MF_BAT_VIN][MV_VBAT],
+         adb / mnMed[MF_BAT_VIN][MV_VBAT]);
   apretar(PIN_BTN_DOWN);
   correr(300);
   mostrar("resultado pag 2");
@@ -410,7 +417,7 @@ void pruebaMininodoFallas() {
   CHECK(!mnCorrerTest() && !mnOk[CK_I2] && mnOk[CK_I1], "I2 alta debe rechazar");
   mostrar("I2 900 uA");
   mm = ModeloMininodo(); mm.diodoAbierto = true;
-  CHECK(!mnCorrerTest() && !mnOk[CK_DIODO] && mnOk[CK_VSYS_2], "diodo abierto debe rechazar");
+  CHECK(!mnCorrerTest() && !mnOk[CK_VSYS_1] && mnOk[CK_VSYS_2], "diodo abierto debe rechazar");
   mostrar("diodo abierto, pag 1");
   apretar(PIN_BTN_DOWN);
   correr(300);
@@ -419,9 +426,38 @@ void pruebaMininodoFallas() {
   CHECK(!mnCorrerTest() && !mnOk[CK_VIN_ON], "Vin baja debe rechazar");
   mm = ModeloMininodo(); mm.vbat = 3.7f;
   CHECK(!mnCorrerTest() && !mnOk[CK_VBAT_1] && !mnOk[CK_VBAT_2], "bateria baja debe rechazar");
+  mm = ModeloMininodo(); mm.vinFuga = 1.5f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_VIN_OFF], "Vin sin rele sobre 1 V debe rechazar");
+  mm = ModeloMininodo(); mm.adbRazon = 0.180f;   // divisor equivocado (+15 %)
+  CHECK(!mnCorrerTest() && !mnOk[CK_ADB_1] && !mnOk[CK_ADB_2], "divisor ADCBAT malo debe rechazar");
+  mostrar("divisor ADCBAT +15 %");
+  apretar(PIN_BTN_DOWN);
+  apretar(PIN_BTN_DOWN);
+  correr(300);
+  mostrar("divisor ADCBAT +15 %, pag 3");
   mm = ModeloMininodo(); mm.i1mA = 600.0f;   // satura el INA219 en PGA 40 mV
   CHECK(!mnCorrerTest() && !mnOk[CK_I1], "I1 saturada debe rechazar");
   mostrar("I1 saturada (600 mA)");
+
+  printf("\n== Mininodo: bordes de tolerancia (+-4 %% pasa, +-6 %% falla) ==\n");
+  for (float f : {0.96f, 1.04f, 0.94f, 1.06f}) {
+    bool debe = (f > 0.95f && f < 1.05f);
+    mm = ModeloMininodo(); mm.vin *= f; mm.caidaVin *= f;   // Vin y Vsys con Vin se mueven juntos
+    CHECK(mnCorrerTest() == debe, "Vin x%.2f", f);
+    mm = ModeloMininodo(); mm.vbat *= f; mm.diodo = mm.vbat - 3.88f * f;   // Vbat y Vsys sin Vin juntos
+    CHECK(mnCorrerTest() == debe, "Vbat x%.2f", f);
+    mm = ModeloMininodo(); mm.vcc *= f;
+    CHECK(mnCorrerTest() == debe, "Vcc x%.2f", f);
+    mm = ModeloMininodo(); mm.adbRazon *= f;
+    CHECK(mnCorrerTest() == debe, "ADCBAT/Vbat x%.2f", f);
+  }
+  for (float f : {0.85f, 1.15f, 0.75f, 1.25f}) {
+    bool debe = (f > 0.8f && f < 1.2f);
+    mm = ModeloMininodo(); mm.i1mA *= f;
+    CHECK(mnCorrerTest() == debe, "I1 x%.2f", f);
+    mm = ModeloMininodo(); mm.i2uAconVin *= f;
+    CHECK(mnCorrerTest() == debe, "I2 x%.2f", f);
+  }
   mm = ModeloMininodo();
   CHECK(mnCorrerTest(), "vuelve a aprobar");
 

@@ -5,21 +5,23 @@ No es el QC LemBot / LemPDA portátil: ese está en `CODE/Vx.y.z/` y su historia
 
 | Versión | Firmware | Uso |
 |---|---|---|
-| 0.1.0.0 | `V0.1.0.0/qa_bot_v0_1_0_0/qa_bot_v0_1_0_0.ino` | Detecta la placa hija y abre su test. INA228 en 0x41. |
+| 0.1.0.1 | `V0.1.0.1/qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino` | Referencias del mininodo tomadas de una placa buena (±5 %). Revisa el divisor ADCBAT. |
+| 0.1.0.0 | `V0.1.0.0/qa_bot_v0_1_0_0/qa_bot_v0_1_0_0.ino` | Detecta la placa hija y abre su test. INA228 en 0x41. Probada en el tester. |
 | 0.0.4 | `V0.0.4/qa_bot_v0_0_4/qa_bot_v0_0_4.ino` | Versión original (2 INA219, vistas fijas de canales). |
 
 ```
 CODE/QA_LAB/
   README.md                   este archivo
   V0.0.4/qa_bot_v0_0_4/       firmware original
-  V0.1.0.0/qa_bot_v0_1_0_0/   firmware actual
-  V0.1.0.0/sim_pc/            simulador en PC de la v0.1.0.0
+  V0.1.0.0/qa_bot_v0_1_0_0/   primera versión con detección de placas
+  V0.1.0.1/qa_bot_v0_1_0_1/   firmware actual
+  V0.1.0.1/sim_pc/            simulador en PC de la v0.1.0.1
 ```
 
 Cada sketch está en una carpeta con su mismo nombre. El IDE de Arduino lo exige.
 Anotar aquí los cambios de cada versión nueva del QA Lab.
 
-# LEM QA Bot · v0.1.0.0
+# LEM QA Bot · v0.1.0.1
 
 Tester de laboratorio con ESP8266, LCD 20x4 y 3 botones (UP, OK, DOWN).
 Cada placa hija tiene una resistencia R_ID. El tester la lee, reconoce la placa
@@ -82,25 +84,26 @@ cambiar solo la columna *Pin* en la sección 3 del firmware. Las señales no cam
   - VFUENTE → INA1 → relé Vin → Vin del DUT.
   - Batería → INA2 → relé BAT → BAT del DUT.
 
-## Identificación de placas (R_ID)
+## Resistencias R_ID de cada PCB
 
-Montar la R_ID en la placa hija, **entre DET y GND**. Si la R_ID va entre DET y 3V3,
-queda en paralelo con los 10 kΩ del tester y DET siempre marca 3,3 V.
+Cada placa hija lleva **una** resistencia R_ID, soldada **entre el pin DET y GND**.
+Si la R_ID va entre DET y 3V3, queda en paralelo con los 10 kΩ del tester y DET siempre marca 3,3 V.
 
-V_DET = 3,3 V × R_ID / (R_ID + 10 kΩ)
+| PCB | R_ID (1 %) | Código SMD | Bandas (4 bandas) | V_DET esperado | Ventana de DET |
+|---|---:|:---:|---|---:|---|
+| MININODO | 1,0 kΩ | 102 / 1001 | marrón, negro, rojo | 0,30 V | 0,15 a 0,36 V |
+| SENSE-ADAPT | 1,5 kΩ | 152 / 1501 | marrón, verde, rojo | 0,43 V | 0,36 a 0,50 V |
+| SOIL-ADAPT | 2,2 kΩ | 222 / 2201 | rojo, rojo, rojo | 0,59 V | 0,50 a 0,69 V |
+| WEATHER-ADAPT | 3,3 kΩ | 332 / 3301 | naranjo, naranjo, rojo | 0,81 V | 0,69 a 0,92 V |
+| HIDROESTÁTICO | 4,7 kΩ | 472 / 4701 | amarillo, violeta, rojo | 1,05 V | 0,92 a 1,17 V |
+| LEMBOX | 6,8 kΩ | 682 / 6801 | azul, gris, rojo | 1,32 V | 1,17 a 1,53 V |
+| LEMCONTROL | 12 kΩ | 123 / 1202 | marrón, rojo, naranjo | 1,77 V | 1,53 a 2,04 V |
+| reservada | 27 kΩ | 273 / 2702 | rojo, violeta, naranjo | 2,35 V | 2,04 a 2,74 V |
+| (DET en corto) | 0 Ω | — | — | 0,00 V | bajo 0,15 V |
+| (sin placa) | sin R_ID | — | — | 3,20 V | sobre 2,74 V |
 
-| R_ID (E12, 1 %) | V_DET | Cuentas A0 | Placa |
-|---|---:|---:|---|
-| 0 Ω (puente) | 0,00 V | 0 | error: DET en corto |
-| 1,0 kΩ | 0,30 V | 96 | MININODO |
-| 1,5 kΩ | 0,43 V | 137 | SENSE-ADAPT |
-| 2,2 kΩ | 0,59 V | 189 | SOIL-ADAPT |
-| 3,3 kΩ | 0,81 V | 260 | WEATHER-ADAPT |
-| 4,7 kΩ | 1,05 V | 334 | HIDROESTÁTICO |
-| 6,8 kΩ | 1,32 V | 422 | LEMBOX |
-| 12 kΩ | 1,77 V | 566 | LEMCONTROL |
-| 27 kΩ | 2,35 V | 753 | reservada |
-| sin R_ID | 3,20 V | 1023 | sin placa |
+V_DET = 3,3 V × R_ID / (R_ID + 10 kΩ). El tester muestra DET y la R_ID estimada en la
+página 3 del mininodo y en la primera página de las otras placas.
 
 - El error del ADC del ESP8266 es proporcional a la lectura. Por eso los valores siguen
   una escala logarítmica y cada ventana llega hasta la media geométrica con sus vecinas.
@@ -109,6 +112,18 @@ V_DET = 3,3 V × R_ID / (R_ID + 10 kΩ)
 - El tester cambia de placa después de 5 lecturas iguales seguidas (0,5 s).
 - La salida serie imprime la tabla de ventanas al arrancar.
 - Para agregar una placa, usar la R_ID reservada (27 kΩ) y editar la tabla `PLACAS[]`.
+
+### Calibrar DET
+
+En la primera prueba real, la placa mininodo marcó **DET 0,34 V (R_ID 1,10k)**. Lo esperado
+con 1,0 kΩ es 0,30 V. El límite de la ventana es 0,36 V, así que el margen quedó en ~5 %.
+
+1. Medir la R_ID soldada en la placa mininodo con el multímetro.
+2. Si mide 1,0 kΩ, conectar la placa y medir la tensión entre DET y GND.
+3. Calcular `A0_VREF = 1,0 × V_multímetro / V_pantalla`. Ejemplo: 0,30 / 0,34 = 0,88.
+4. Poner ese valor en `A0_VREF` (sección 4 del firmware) y volver a cargar.
+
+Si la R_ID mide 1,1 kΩ, el ADC está bien: cambiarla por 1,0 kΩ.
 
 ## Botones
 
@@ -130,39 +145,47 @@ Al apretar OK, el tester corre esta secuencia (unos 8 s):
 3. Cierra también el relé Vin. Mide con la fuente de 9 V.
 4. Abre los relés y muestra el resultado.
 
-Resultado, página 1 (valores del paso 3):
+Resultado, página 1 (valores del paso 3), con la placa buena de referencia:
 
 ```
-Vin 9.02✓ Vbt 4.18✓
-Vsy 9.00✓ Vcc 3.30✓
-I1 3.40mA✓I2  500uA✓
-ADB 2.09  APROBADO
+Vin 9.06✓ Vbt 4.09✓
+Vsy 8.85✓ Vcc 3.28✓
+I1 2.10mA✓I2  480uA✓
+ADB 0.64✓ APROBADO
 ```
 
-La marca de cada tensión resume sus pruebas en los pasos 2 y 3. La página 2 muestra
-el paso 2. La página 3 muestra el reposo, la razón ADCBAT/Vbat y la R_ID.
+La marca de cada señal resume sus pruebas en los pasos 2 y 3. La página 2 muestra
+el paso 2. La página 3 muestra el reposo, la razón ADCBAT/Vbat de los pasos 2 y 3 y la R_ID.
 
-| Señal | Canal | Paso 2 (solo BAT) | Paso 3 (BAT + Vin) |
-|---|---|---|---|
-| Vin | A0_0 | ≤ 0,5 V | 8,4 a 9,6 V |
-| Vbat | A0_1 | 4,00 a 4,35 V | 4,00 a 4,35 V |
-| Vsys | A0_2 | Vbat − Vsys de 0,45 a 0,95 V (diodo) | Vin − Vsys de −0,2 a 0,9 V |
-| Vcc | A0_3 | 3,18 a 3,42 V | 3,18 a 3,42 V |
-| ADCBAT | A1_3 | — | solo se muestra |
-| I1 (INA219) | INA1 | se muestra | 2,5 a 4,5 mA |
-| I2 (INA228) | INA2 | se muestra | 350 a 650 µA |
+**Referencias.** Son las lecturas de una placa mininodo buena en este tester (30-11-2026).
+Están en la sección 7 del firmware (constantes `MN_REF_...`, `MN_TOL_V` y `MN_TOL_I`).
 
-- Los límites están en la sección 7 del firmware (constantes `MN_...`).
-- ADCBAT no tiene criterio porque falta el divisor del nodo. Para activarlo,
-  copiar en `MN_ADB_RAZON` la razón ADCBAT/Vbat de un nodo bueno (página 3).
-- **Supuestos por confirmar:**
-  - GPIO0 maneja el relé Vin y GPIO2 el relé BAT.
-  - INA1 mide la rama de Vin e INA2 la rama de la batería.
-  - Si no es así, cambiar `PIN_RELE_VIN` / `PIN_RELE_BAT` o los límites de corriente.
+| Señal | Canal | Paso 2 (solo BAT) | Paso 3 (BAT + Vin) | Tolerancia |
+|---|---|---:|---:|---|
+| Vin | A0_0 | máx. 1,0 V (buena: 0,48 V) | 9,06 V | ±5 % |
+| Vbat | A0_1 | 4,09 V | 4,09 V | ±5 % |
+| Vsys | A0_2 | 3,88 V | 8,85 V | ±5 % |
+| Vcc | A0_3 | 3,28 V | 3,28 V | ±5 % |
+| ADCBAT / Vbat | A1_3 / A0_1 | 0,157 | 0,157 | ±5 % |
+| I1 (INA219) | INA1 | se muestra (buena: −0,1 mA) | 2,10 mA | ±20 % |
+| I2 (INA228) | INA2 | se muestra (buena: 423 µA) | 480 µA | ±20 % |
+
+- **Vin sin relé.** La placa buena marca 0,48 V por fuga. ±5 % de 0,48 V es ±0,02 V,
+  demasiado fino para una fuga. Por eso el firmware solo exige un máximo de 1,0 V.
+  Esa prueba confirma que el relé Vin abre.
+- **Vbat.** ±5 % de 4,09 V es de 3,89 a 4,29 V. Con la pila bajo 3,89 V el nodo sale
+  rechazado. Cargar la pila antes del test.
+- **Diodo de Vsys.** La caída real es 0,21 V (Schottky), no 0,7 V.
+- **ADCBAT.** Es un divisor de la batería en el nodo. Da 0,644 V con 4,1 V: la razón es
+  0,157, o sea R_arriba = 5,37 × R_abajo. Ejemplos que calzan: 53,6k/10k (E96) o 330k/62k.
+  El tester compara la razón ADCBAT/Vbat y no el voltaje, para que no dependa de la carga
+  de la pila. La revisa con y sin Vin.
+- **Corrientes ±20 %.** El INA219 resuelve 0,1 mA por cuenta, o sea 5 % de 2,1 mA.
+  Con ±5 % rechazaría placas buenas. Para cambiarlo, editar `MN_TOL_I`.
+- **Confirmado en el tester real:** GPIO0 maneja el relé Vin, GPIO2 el relé BAT, e INA1
+  está en la rama de Vin (marca −0,1 mA sin Vin).
 - En este perfil el INA219 trabaja con PGA ±40 mV (máx. 400 mA con 0,1 Ω).
-  Su resolución sigue en 0,1 mA por cuenta.
-- `MN_RESTAR_REPOSO = true` resta la corriente del paso 1. Usarlo solo si la corriente
-  es cero con los relés abiertos.
+- `MN_RESTAR_REPOSO = true` resta la corriente del paso 1. Ver *INA228*.
 
 ## INA228
 
@@ -181,6 +204,15 @@ con un consumo de ~500 µA.
 - Lee el registro VSHUNT (20 bit) y divide por el shunt. No depende de SHUNT_CAL.
 - Para medir ~500 µA, usar un shunt de 0,1 Ω. Con el de 15 mΩ el offset puede llegar a ±67 µA.
 - Al cambiar el shunt, actualizar `INA2_SHUNT_OHM` e `INA2_IMAX_A`.
+
+**Primera prueba real.** Con los relés abiertos, el INA228 (shunt de 15 mΩ) marcó
+**−73 µA**. Con el relé abierto no circula corriente, así que es el offset del INA228:
+−73 µA × 15 mΩ = −1,1 µV. Entonces la referencia I2 = 480 µA lleva ese offset, y la
+corriente real del nodo es cercana a 553 µA. Hay 2 formas de corregirlo:
+
+1. Cambiar el shunt por uno de 0,1 Ω. El offset baja a unos ±10 µA.
+2. Poner `MN_RESTAR_REPOSO = true`. El tester resta la lectura del paso 1 en cada test.
+   En ese caso, cambiar también `MN_REF_I2_UA` a ~553 y `MN_REF_I1_MA` a ~2,20.
 
 ## Perfil hidroestático
 
@@ -244,13 +276,24 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 
 ```
 [DET] placa: MININODO  (A0 = 96 cuentas, R_ID ~ 1000 Ohm)
-[MININODO] APROBADO;Vin=9.020;Vin_off=0.000;Vbat=4.180;Vsys=9.000;Vsys_bat=3.490;Vcc=3.300;...
-[MININODO]   falla: Vcc con Vin
+[MININODO] APROBADO;Vin=9.060;Vin_off=0.480;Vbat=4.090;Vbat_bat=4.090;Vsys=8.850;Vsys_bat=3.880;...
+[MININODO]   falla: ADCBAT/Vbat con Vin
 [HIDRO] punto 3: ref 40.010 m  hidro 40.002 m
 [HIDRO] APROBADO;rango=100;ptos=6;R2=0.999998;pend=0.99990;offset=-0.004;emax=0.006;span=99.99
 ```
 
-## Cambios respecto de la v0.0.4
+## Cambios en la v0.1.0.1
+
+- Referencias del mininodo tomadas de una placa buena en el tester real, con ±5 % en
+  cada tensión y ±20 % en cada corriente. Antes había rangos fijos estimados.
+- Vsys sin Vin se compara con su referencia (3,88 V). Antes se pedía una caída de diodo
+  de 0,45 a 0,95 V, y el diodo real es Schottky (0,21 V).
+- Vin sin relé: máximo 1,0 V (la placa buena marca 0,48 V por fuga).
+- ADCBAT se revisa: razón ADCBAT/Vbat = 0,157 ±5 %, con y sin Vin.
+- La página 3 muestra la razón ADCBAT/Vbat de los 2 pasos, con su marca.
+- El log serie agrega Vbat, ADCBAT e I1 del paso 2.
+
+## Cambios de la v0.1.0.0 respecto de la v0.0.4
 
 - INA 0x41: INA219 → INA228.
 - Detección de placa por R_ID. Reemplaza el selector de resistencias de 330 Ω en serie.
@@ -266,20 +309,25 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 - **Simulador en PC** (`sim_pc/`). Compila el `.ino` real con g++ contra mocks del core
   ESP8266, del bus I2C (registros del INA219 y del INA228), del ADS1115 y del LCD.
   Sin warnings con `-Wall -Wextra -Wformat=2`, con AddressSanitizer y UBSan.
-  Para correrlo: `CODE/QA_LAB/V0.1.0.0/sim_pc/correr.sh`.
-- **425 pruebas sin fallas:**
+  Para correrlo: `CODE/QA_LAB/V0.1.0.1/sim_pc/correr.sh`.
+- **452 pruebas sin fallas:**
   - Detección: 10 placas × 18 combinaciones (R ±2 %, ganancia del ADC ±6 %, 3V3 ±1,5 %).
-  - Mininodo: nodo bueno, Vcc baja, I2 alta, diodo abierto, Vin baja, batería baja,
-    INA219 saturado y sin INA228. También cancelar con OK y retirar la placa en medio
-    del test: los relés quedan abiertos.
+  - Mininodo: la placa buena de referencia aprueba con los mismos valores del tester real.
+    Rechaza Vcc baja, I2 alta, diodo abierto, Vin baja, batería baja, fuga de Vin sobre
+    1 V, divisor ADCBAT equivocado, INA219 saturado y falta de INA228.
+  - Bordes: cada tensión y la razón ADCBAT pasan con ±4 % y fallan con ±6 %. Cada
+    corriente pasa con ±15 % y falla con ±25 %.
+  - Cancelar con OK y retirar la placa en medio del test: los relés quedan abiertos.
   - Hidro: 10, 100 y 200 m buenos, ganancia +3 %, cero +2 m, combas de 1 %, 3 % y 4 %,
     pocos puntos, poco recorrido, sobrepresión, repetición de UP/DOWN y reinicio con OK.
   - LCD: ninguna escritura pasa la columna 20 y el LCD coincide con el framebuffer.
 - **No compilado con el core esp8266.** La red de esta sesión no permite descargar el core
   ni las librerías. El firmware usa las mismas librerías y funciones que la v0.0.4,
   más `Wire` por registros y `Serial.printf`.
-- **No verificado en hardware:** INA228 real, tiempos de estabilización del mininodo,
-  ganancia real del ADC de la placa ESP, conversor 4-20 mA y numeración del conector.
+- **Probado en hardware (30-11-2026, v0.1.0.0):** perfil mininodo con una placa buena. La secuencia
+  de relés, las lecturas, el INA228 y la pantalla funcionan. Las referencias salen de esa prueba.
+- **No verificado en hardware:** perfil hidroestático (falta soldar su placa hija),
+  conversor 4-20 mA y numeración del conector.
 
 # LEM QA Bot · v0.0.4
 
