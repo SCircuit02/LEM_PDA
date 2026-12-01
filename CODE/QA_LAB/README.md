@@ -5,6 +5,7 @@ No es el QC LemBot / LemPDA portátil: ese está en `CODE/Vx.y.z/` y su historia
 
 | Versión | Firmware | Uso |
 |---|---|---|
+| 0.1.0.2 | `V0.1.0.2/qa_bot_v0_1_0_2/qa_bot_v0_1_0_2.ino` | Hidro: conversión con 165 Ω (0,66 V = 4 mA = 0 m). Detecta lazo abierto. |
 | 0.1.0.1 | `V0.1.0.1/qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino` | Referencias del mininodo tomadas de una placa buena (±5 %). Revisa el divisor ADCBAT. |
 | 0.1.0.0 | `V0.1.0.0/qa_bot_v0_1_0_0/qa_bot_v0_1_0_0.ino` | Detecta la placa hija y abre su test. INA228 en 0x41. Probada en el tester. |
 | 0.0.4 | `V0.0.4/qa_bot_v0_0_4/qa_bot_v0_0_4.ino` | Versión original (2 INA219, vistas fijas de canales). |
@@ -14,14 +15,15 @@ CODE/QA_LAB/
   README.md                   este archivo
   V0.0.4/qa_bot_v0_0_4/       firmware original
   V0.1.0.0/qa_bot_v0_1_0_0/   primera versión con detección de placas
-  V0.1.0.1/qa_bot_v0_1_0_1/   firmware actual
-  V0.1.0.1/sim_pc/            simulador en PC de la v0.1.0.1
+  V0.1.0.1/qa_bot_v0_1_0_1/   referencias del mininodo
+  V0.1.0.2/qa_bot_v0_1_0_2/   firmware actual
+  V0.1.0.2/sim_pc/            simulador en PC de la v0.1.0.2
 ```
 
 Cada sketch está en una carpeta con su mismo nombre. El IDE de Arduino lo exige.
 Anotar aquí los cambios de cada versión nueva del QA Lab.
 
-# LEM QA Bot · v0.1.0.1
+# LEM QA Bot · v0.1.0.2
 
 Tester de laboratorio con ESP8266, LCD 20x4 y 3 botones (UP, OK, DOWN).
 Cada placa hija tiene una resistencia R_ID. El tester la lee, reconoce la placa
@@ -216,12 +218,40 @@ corriente real del nodo es cercana a 553 µA. Hay 2 formas de corregirlo:
 
 ## Perfil hidroestático
 
-La placa hija lleva una sense que convierte 4-20 mA a 0-3,3 V.
 A1_0 recibe el hidro a probar. A1_1 recibe el presostato guía de 10 bar (102 mH2O).
+Los 2 canales van al ADS 0x48, que no tiene divisor. En la placa hija, cada lazo
+4-20 mA pasa por una resistencia de 165 Ω a GND: V = I × 165 Ω.
+
+| V en A1_x | Corriente | % del rango | Columna de agua (sensor de 0 a X m) |
+|---:|---:|---:|---|
+| 0,660 V | 4 mA | 0 % | 0 |
+| 1,320 V | 8 mA | 25 % | X / 4 |
+| 1,980 V | 12 mA | 50 % | X / 2 |
+| 2,640 V | 16 mA | 75 % | 3X / 4 |
+| 3,300 V | 20 mA | 100 % | X |
+
+columna [m] = (V − 0,66 V) / (3,30 V − 0,66 V) × X
+
+- Hidro: X = rango elegido con UP/DOWN. Presostato: X = 10 bar = 101,97 mH2O.
+- Los valores 0,66 V y 3,30 V son teóricos. Si un canal no da justo 0,66 V con 4 mA
+  (tolerancia de la resistencia), medir la tensión con 4 mA y con 20 mA y copiarla en
+  `HI_V_4MA_HID`, `HI_V_20MA_HID`, `HI_V_4MA_REF` y `HI_V_20MA_REF` (sección 8).
+
+Pantalla de configuración, a presión atmosférica:
+
+```
+Vref0.660 Vhid0.660
+Rango:  < 100 mH2O >
+Ref  0.00 Hid  0.00m
+UP/DN rango OK:medir
+```
+
+La fila 1 muestra la tensión cruda de cada canal. Sirve para revisar el cero: 0,66 V con 4 mA.
+
 
 1. Conectar la placa. El tester abre la configuración.
 2. Elegir el rango del hidro con UP/DOWN (de 10 a 200 mH2O, de 10 en 10).
-3. Verificar que Ref y Hid marquen cerca de 0 a presión atmosférica.
+3. Verificar que Vref y Vhid marquen cerca de 0,660 V, y Ref y Hid cerca de 0 m, a presión atmosférica.
 4. Apretar OK.
 5. Subir la presión por escalones. Mantener cada escalón hasta que la fila 4 muestre `*`.
 6. Leer el veredicto.
@@ -262,9 +292,15 @@ Los criterios están en la sección 8 del firmware (constantes `HI_...`).
 - **Hidros sobre 100 m.** El presostato llega a 102 mH2O. El tester compara solo hasta ahí.
 - **Sobrepresión.** Si el presostato pasa el 102 % del rango del hidro, la fila 4 avisa
   `SOBREPRESION` y el tester no toma puntos. Bajar la presión.
-- **Lazo abierto.** Si la sense entrega 0 V con 4 mA, un lazo abierto se lee como 4 mA.
-  Con una resistencia de 165 Ω (0,66 a 3,3 V) el tester detecta el lazo abierto:
-  poner `HI_V_4MA_HID` y `HI_V_4MA_REF` en 0,66.
+- **Lazo abierto.** Un lazo cortado da 0 V (0 mA). Si un lazo queda fuera de 3,5 a
+  20,5 mA, la fila 4 avisa `Hidro fuera 4-20mA` o `Ref fuera 4-20mA` y el tester no toma puntos.
+- **Prueba con 2 presostatos de 10 bar.** Un presostato de 10 bar llega a 101,97 m, no a 100 m.
+  Con rango 100 m, el "hidro" lee 1,9 % menos: −1,93 m a 100 m. Pasa la tolerancia
+  (1,51 m) solo hasta unos 78 m. Esa diferencia es del rango, no del tester.
+- **AVISO: protección del ADS.** Un sensor en falla puede dar 21 a 23 mA: de 3,5 a 3,8 V
+  sobre los 165 Ω. Con el ADS alimentado con 3,3 V, sus entradas no pueden pasar 3,6 V.
+  Poner una resistencia de 1 kΩ en serie entre los 165 Ω y la entrada del ADS. Limita la
+  corriente y el error que agrega es menor que 0,02 %.
 
 ## Otras placas
 
@@ -281,6 +317,14 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 [HIDRO] punto 3: ref 40.010 m  hidro 40.002 m
 [HIDRO] APROBADO;rango=100;ptos=6;R2=0.999998;pend=0.99990;offset=-0.004;emax=0.006;span=99.99
 ```
+
+## Cambios en la v0.1.0.2
+
+- Hidro: la conversión usa la resistencia de 165 Ω de la placa hija. 0,66 V = 4 mA = 0 m
+  y 3,30 V = 20 mA = rango completo. La v0.1.0.1 suponía 0 V con 4 mA: a presión cero
+  marcaba 20 % del rango (unos 20 m en un hidro de 100 m).
+- La pantalla de configuración muestra la tensión cruda de los 2 canales (Vref y Vhid).
+- Detecta el lazo abierto del hidro y del presostato, y no toma puntos con un lazo fuera de 4-20 mA.
 
 ## Cambios en la v0.1.0.1
 
@@ -309,8 +353,8 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 - **Simulador en PC** (`sim_pc/`). Compila el `.ino` real con g++ contra mocks del core
   ESP8266, del bus I2C (registros del INA219 y del INA228), del ADS1115 y del LCD.
   Sin warnings con `-Wall -Wextra -Wformat=2`, con AddressSanitizer y UBSan.
-  Para correrlo: `CODE/QA_LAB/V0.1.0.1/sim_pc/correr.sh`.
-- **452 pruebas sin fallas:**
+  Para correrlo: `CODE/QA_LAB/V0.1.0.2/sim_pc/correr.sh`.
+- **475 pruebas sin fallas:**
   - Detección: 10 placas × 18 combinaciones (R ±2 %, ganancia del ADC ±6 %, 3V3 ±1,5 %).
   - Mininodo: la placa buena de referencia aprueba con los mismos valores del tester real.
     Rechaza Vcc baja, I2 alta, diodo abierto, Vin baja, batería baja, fuga de Vin sobre
@@ -318,16 +362,22 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
   - Bordes: cada tensión y la razón ADCBAT pasan con ±4 % y fallan con ±6 %. Cada
     corriente pasa con ±15 % y falla con ±25 %.
   - Cancelar con OK y retirar la placa en medio del test: los relés quedan abiertos.
-  - Hidro: 10, 100 y 200 m buenos, ganancia +3 %, cero +2 m, combas de 1 %, 3 % y 4 %,
-    pocos puntos, poco recorrido, sobrepresión, repetición de UP/DOWN y reinicio con OK.
+  - Hidro, conversión con 165 Ω: 0,66 V = 0 m, 1,98 V = mitad del rango y 3,30 V = rango
+    completo, para 10, 100 y 200 m. A presión cero, la pantalla muestra 0,660 V y 0,00 m.
+  - Hidro, veredictos: 10, 100 y 200 m buenos, ganancia +3 %, cero +2 m, combas de 1 %,
+    3 % y 4 %, pocos puntos, poco recorrido, presostato de 10 bar como hidro (hasta 100 m
+    rechaza, hasta 60 m aprueba), lazo abierto del hidro y del presostato, sobrepresión,
+    repetición de UP/DOWN y reinicio con OK.
   - LCD: ninguna escritura pasa la columna 20 y el LCD coincide con el framebuffer.
 - **No compilado con el core esp8266.** La red de esta sesión no permite descargar el core
   ni las librerías. El firmware usa las mismas librerías y funciones que la v0.0.4,
   más `Wire` por registros y `Serial.printf`.
 - **Probado en hardware (30-11-2026, v0.1.0.0):** perfil mininodo con una placa buena. La secuencia
   de relés, las lecturas, el INA228 y la pantalla funcionan. Las referencias salen de esa prueba.
-- **No verificado en hardware:** perfil hidroestático (falta soldar su placa hija),
-  conversor 4-20 mA y numeración del conector.
+- **Probado en hardware (01-12-2026, v0.1.0.1):** placa hija del hidro con 2 presostatos.
+  Así apareció el error de conversión que corrige la v0.1.0.2.
+- **No verificado en hardware:** la conversión de la v0.1.0.2 con la placa del hidro y la
+  numeración del conector.
 
 # LEM QA Bot · v0.0.4
 

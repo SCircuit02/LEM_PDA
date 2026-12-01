@@ -1,10 +1,10 @@
-// Simulador en PC del LEM QA Bot v0.1.0.1.
+// Simulador en PC del LEM QA Bot v0.1.0.2.
 // Compila el .ino real contra mocks del core ESP8266, del bus I2C (INA219 e
 // INA228 por registros), del ADS1115 y del LCD, y corre escenarios de prueba.
 //
 //   ./correr.sh            (o ver el comando dentro)
 
-#include "../qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino"
+#include "../qa_bot_v0_1_0_2/qa_bot_v0_1_0_2.ino"
 
 #include <algorithm>
 #include <cstdlib>
@@ -228,6 +228,7 @@ struct ModeloHidro {
   float ganancia = 1.0f;    // error de ganancia
   float offset_m = 0.0f;    // error de cero [m]
   float curva = 0.0f;       // comba cuadratica [fraccion del FS en la mitad]
+  bool abiertoHid = false, abiertoRef = false;   // lazo cortado
   std::vector<float> niveles;   // escalones de presion [m]
   uint32_t t0 = 0, hold = 4000, rampa = 1500;
 } mh;
@@ -243,19 +244,23 @@ float hiPresion(uint32_t t) {
   return mh.niveles[k] + a * (mh.niveles[k + 1] - mh.niveles[k]);
 }
 
+// Placa hija del hidro: resistencia de 165 Ohm a GND en cada lazo (V = I x 165 Ohm).
+// mh.abiertoHid / mh.abiertoRef simulan un lazo cortado (0 mA).
 void cargarHidro() {
   M.vA1 = [](int i) -> float {
     float p = hiPresion(M.t_ms);
     if (i == 1) {
+      if (mh.abiertoRef) return 0.0f;
       float I = 4.0f + 16.0f * p / (10.0f * 10.19716f);
       I = std::max(3.8f, std::min(20.8f, I));
-      return (I - 4.0f) / 16.0f * 3.3f;
+      return I * 0.165f;
     }
     if (i == 0) {
+      if (mh.abiertoHid) return 0.0f;
       float u = p / mh.rango;
       float y = u * mh.ganancia + mh.offset_m / mh.rango + mh.curva * 4.0f * u * (1.0f - u);
       float I = std::max(3.8f, std::min(20.8f, 4.0f + 16.0f * y));
-      return (I - 4.0f) / 16.0f * 3.3f;
+      return I * 0.165f;
     }
     return 0.0f;
   };
@@ -506,6 +511,33 @@ void pruebaHidro() {
   CHECK(perfilActual() == PERF_HIDRO, "perfil hidro");
   correr(500);
   mostrar("hidro config");
+
+  // Cero con 165 Ohm: 4 mA = 0,66 V debe leerse como 0 m (antes daba 20 % del rango)
+  CHECK(fabsf(hiVref - 0.660f) < 0.002f && fabsf(hiVhid - 0.660f) < 0.002f,
+        "0,66 V a presion cero: Vref %.4f Vhid %.4f", hiVref, hiVhid);
+  CHECK(fabsf(hiXm) < 0.05f && fabsf(hiYm) < 0.05f, "0 m a presion cero: ref %.3f hid %.3f", hiXm, hiYm);
+  CHECK(fabsf(hiIhid - 4.0f) < 0.01f && fabsf(hiIref - 4.0f) < 0.01f, "4 mA a presion cero");
+  CHECK(lcdContiene("Vref0.660 Vhid0.660"), "tensiones crudas en pantalla");
+  // Tabla de transformacion: 3,3 V = X, 1,98 V = X/2
+  for (unsigned r : {10u, 100u, 200u}) {
+    hiRango = (uint16_t)r;
+    CHECK(fabsf(metrosDesdeMA(mAdesdeV(3.300f, HI_V_4MA_HID, HI_V_20MA_HID), r) - r) < 1e-3f, "3,3 V = %u m", r);
+    CHECK(fabsf(metrosDesdeMA(mAdesdeV(1.980f, HI_V_4MA_HID, HI_V_20MA_HID), r) - r / 2.0f) < 1e-3f, "1,98 V = %u/2 m", r);
+    CHECK(fabsf(metrosDesdeMA(mAdesdeV(0.660f, HI_V_4MA_HID, HI_V_20MA_HID), r)) < 1e-4f, "0,66 V = 0 m");
+  }
+  hiRango = HI_RANGO_MIN;
+  // Medio rango real: 50 m en un hidro de 100 m
+  mh = ModeloHidro();
+  mh.rango = 100.0f;
+  mh.niveles = {50.0f};
+  hiRango = 100;
+  correr(400);
+  CHECK(fabsf(hiYm - 50.0f) < 0.05f && fabsf(hiXm - 50.0f) < 0.05f && fabsf(hiIhid - 12.0f) < 0.01f,
+        "50 m: hid %.3f ref %.3f I %.3f", hiYm, hiXm, hiIhid);
+  mostrar("config, 50 m en hidro de 100 m");
+  mh = ModeloHidro();
+  hiRango = HI_RANGO_MIN;
+  correr(400);
   // Repeticion de UP: mantener 4 s llega al maximo
   M.pulsos.push_back({PIN_BTN_UP, M.t_ms, M.t_ms + 4000});
   correr(4200);
@@ -528,6 +560,9 @@ void pruebaHidro() {
     {"10 m comba 4 % (error < tol, R2 bajo)", 10, 1.0f, 0.0f, 0.040f, {0, 2, 4, 6, 8, 10}, false, HV_RECHAZADO_R2},
     {"100 m pocos puntos", 100, 1.0f, 0.0f, 0.0f, {0, 50, 100}, false, HV_FALTAN_PTOS},
     {"100 m poco recorrido", 100, 1.0f, 0.0f, 0.0f, {0, 6, 12, 18, 24, 30}, false, HV_FALTA_RANGO},
+    // Presostato de 10 bar (101,97 m) conectado como hidro, con rango 100 m: 2 % de ganancia
+    {"presostato 10 bar como hidro, hasta 100 m", 100, 100.0f / 101.97f, 0.0f, 0.0f, {0, 20, 40, 60, 80, 100}, false, HV_RECHAZADO_ERR},
+    {"presostato 10 bar como hidro, hasta 60 m", 100, 100.0f / 101.97f, 0.0f, 0.0f, {0, 12, 24, 36, 48, 60}, true, HV_APROBADO},
   };
   for (auto& c : casos) {
     mh = ModeloHidro();
@@ -558,6 +593,23 @@ void pruebaHidro() {
   apretar(PIN_BTN_DOWN);
   correr(300);
   CHECK(pagina == 0, "vuelve a la pagina principal");
+
+  // Lazo abierto: 0 V con 165 Ohm = 0 mA. Avisa y no toma puntos.
+  for (int lado = 0; lado < 2; lado++) {
+    mh = ModeloHidro();
+    hidroIniciar(10, {0, 5, 10});
+    if (lado == 0) mh.abiertoHid = true; else mh.abiertoRef = true;
+    bool aviso = false;
+    for (int k = 0; k < 40; k++) {
+      correr(200);
+      if (lcdContiene(lado == 0 ? "Hidro fuera 4-20mA" : "Ref fuera 4-20mA")) aviso = true;
+    }
+    CHECK(aviso, "aviso de lazo abierto (%s)", lado == 0 ? "hidro" : "ref");
+    CHECK(hiNPtos == 0, "sin puntos con lazo abierto (%s): %u", lado == 0 ? "hidro" : "ref", hiNPtos);
+    CHECK(lado == 0 ? hiFuera : hiRefFuera, "bandera de lazo abierto");
+    for (int k = 0; k < 8 && !lcdContiene("fuera 4-20mA"); k++) correr(200);
+    mostrar(lado == 0 ? "lazo del hidro abierto" : "lazo del presostato abierto");
+  }
 
   // Sobrepresion en un hidro de 10 m
   mh = ModeloHidro();
