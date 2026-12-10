@@ -1,10 +1,10 @@
-// Simulador en PC del LEM QA Bot v0.1.0.3.
+// Simulador en PC del LEM QA Bot v0.1.0.4.
 // Compila el .ino real contra mocks del core ESP8266, del bus I2C (INA219 e
 // INA228 por registros), del ADS1115 y del LCD, y corre escenarios de prueba.
 //
 //   ./correr.sh            (o ver el comando dentro)
 
-#include "../qa_bot_v0_1_0_3/qa_bot_v0_1_0_3.ino"
+#include "../qa_bot_v0_1_0_4/qa_bot_v0_1_0_4.ino"
 
 #include <algorithm>
 #include <cstdlib>
@@ -393,7 +393,7 @@ void pruebaMininodoBueno() {
   correr(300);
   mostrar("mininodo en espera");
   CHECK(filaLcd(0) == "Placa MININODO      " && filaLcd(1) == "UP: carga bateria   " &&
-        filaLcd(2) == std::string(20, ' ') && filaLcd(3) == std::string(20, ' '), "pantalla de inicio");
+        filaLcd(2) == std::string(20, ' ') && filaLcd(3) == "OK: iniciar prueba  ", "pantalla de inicio");
   logSerial.clear();
   apretar(PIN_BTN_OK);
   correr(1500);

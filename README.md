@@ -25,7 +25,8 @@ CODE/
     V0.1.0.1/qa_bot_v0_1_0_1/
     V0.1.0.2/qa_bot_v0_1_0_2/
     V0.1.0.3/qa_bot_v0_1_0_3/
-    V0.1.0.3/sim_pc/            simulador en PC del QA Bot
+    V0.1.0.4/qa_bot_v0_1_0_4/
+    V0.1.0.4/sim_pc/            simulador en PC del QA Bot
 DOCS/                           manual y pinout del QC LemBot
 ```
 
@@ -50,6 +51,7 @@ DOCS/                           manual y pinout del QC LemBot
 
 | Versión | Carpeta | Nota |
 |---|---|---|
+| 0.1.0.4 | `CODE/QA_LAB/V0.1.0.4/qa_bot_v0_1_0_4/` | mininodo: "OK: iniciar prueba" en la pantalla de inicio |
 | 0.1.0.3 | `CODE/QA_LAB/V0.1.0.3/qa_bot_v0_1_0_3/` | mininodo: pila a cualquier carga y modo carga |
 | 0.1.0.2 | `CODE/QA_LAB/V0.1.0.2/qa_bot_v0_1_0_2/` | hidro: conversión con 165 Ω (0,66 V = 0 m) y lazo abierto |
 | 0.1.0.1 | `CODE/QA_LAB/V0.1.0.1/qa_bot_v0_1_0_1/` | referencias de una placa mininodo buena (±5 %) y revisión de ADCBAT |

@@ -5,6 +5,7 @@ No es el QC LemBot / LemPDA portátil: ese está en `CODE/Vx.y.z/` y su historia
 
 | Versión | Firmware | Uso |
 |---|---|---|
+| 0.1.0.4 | `V0.1.0.4/qa_bot_v0_1_0_4/qa_bot_v0_1_0_4.ino` | Mininodo: la pantalla de inicio muestra "OK: iniciar prueba". |
 | 0.1.0.3 | `V0.1.0.3/qa_bot_v0_1_0_3/qa_bot_v0_1_0_3.ino` | Mininodo: acepta la pila a cualquier carga y compara Vsys y Vcc con Vbat y Vin. Modo carga con UP. |
 | 0.1.0.2 | `V0.1.0.2/qa_bot_v0_1_0_2/qa_bot_v0_1_0_2.ino` | Hidro: conversión con 165 Ω (0,66 V = 4 mA = 0 m). Detecta lazo abierto. |
 | 0.1.0.1 | `V0.1.0.1/qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino` | Referencias del mininodo tomadas de una placa buena (±5 %). Revisa el divisor ADCBAT. |
@@ -18,14 +19,15 @@ CODE/QA_LAB/
   V0.1.0.0/qa_bot_v0_1_0_0/   primera versión con detección de placas
   V0.1.0.1/qa_bot_v0_1_0_1/   referencias del mininodo
   V0.1.0.2/qa_bot_v0_1_0_2/   conversión del hidro con 165 Ω
-  V0.1.0.3/qa_bot_v0_1_0_3/   firmware actual
-  V0.1.0.3/sim_pc/            simulador en PC de la v0.1.0.3
+  V0.1.0.3/qa_bot_v0_1_0_3/   pila a cualquier carga y modo carga
+  V0.1.0.4/qa_bot_v0_1_0_4/   firmware actual
+  V0.1.0.4/sim_pc/            simulador en PC de la v0.1.0.4
 ```
 
 Cada sketch está en una carpeta con su mismo nombre. El IDE de Arduino lo exige.
 Anotar aquí los cambios de cada versión nueva del QA Lab.
 
-# LEM QA Bot · v0.1.0.3
+# LEM QA Bot · v0.1.0.4
 
 Tester de laboratorio con ESP8266, LCD 20x4 y 3 botones (UP, OK, DOWN).
 Cada placa hija tiene una resistencia R_ID. El tester la lee, reconoce la placa
@@ -151,7 +153,7 @@ Pantalla de inicio:
 Placa MININODO
 UP: carga bateria
 
-
+OK: iniciar prueba
 ```
 
 OK inicia el test. UP abre el modo carga.
@@ -360,6 +362,10 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 [HIDRO] APROBADO;rango=100;ptos=6;R2=0.999998;pend=0.99990;offset=-0.004;emax=0.006;span=99.99
 ```
 
+## Cambios en la v0.1.0.4
+
+- Mininodo: la fila 4 de la pantalla de inicio muestra "OK: iniciar prueba".
+
 ## Cambios en la v0.1.0.3
 
 - Mininodo: la pila puede estar a cualquier carga (3,40 a 4,25 V). Vsys se compara con
@@ -407,7 +413,7 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 - **Simulador en PC** (`sim_pc/`). Compila el `.ino` real con g++ contra mocks del core
   ESP8266, del bus I2C (registros del INA219 y del INA228), del ADS1115 y del LCD.
   Sin warnings con `-Wall -Wextra -Wformat=2`, con AddressSanitizer y UBSan.
-  Para correrlo: `CODE/QA_LAB/V0.1.0.3/sim_pc/correr.sh`.
+  Para correrlo: `CODE/QA_LAB/V0.1.0.4/sim_pc/correr.sh`.
 - **511 pruebas sin fallas:**
   - Detección: 10 placas × 18 combinaciones (R ±2 %, ganancia del ADC ±6 %, 3V3 ±1,5 %).
   - Mininodo: aprueban la placa con la pila llena (4,09 V) y la de las fotos con la pila a
