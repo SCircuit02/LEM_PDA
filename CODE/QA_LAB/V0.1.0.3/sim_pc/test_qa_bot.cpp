@@ -1,10 +1,10 @@
-// Simulador en PC del LEM QA Bot v0.1.0.2.
+// Simulador en PC del LEM QA Bot v0.1.0.3.
 // Compila el .ino real contra mocks del core ESP8266, del bus I2C (INA219 e
 // INA228 por registros), del ADS1115 y del LCD, y corre escenarios de prueba.
 //
 //   ./correr.sh            (o ver el comando dentro)
 
-#include "../qa_bot_v0_1_0_2/qa_bot_v0_1_0_2.ino"
+#include "../qa_bot_v0_1_0_3/qa_bot_v0_1_0_3.ino"
 
 #include <algorithm>
 #include <cstdlib>
@@ -185,18 +185,38 @@ void conectar(float r) {
 // ---------------------------------------------------------------------
 //  Modelos de placas
 // ---------------------------------------------------------------------
-// Placa mininodo buena, con los valores medidos en el tester real (fotos del 2026-11-30).
+// Placa mininodo buena. Valores medidos en el tester real:
+//   pila llena (4,09 V): el cargador no carga, I1 = 2,10 mA, Vin - Vsys = 0,21 V.
+//   pila a 3,78 V: con Vin carga a ~157 mA, la pila sube a 4,06 V, Vin - Vsys = 0,34 V,
+//   e I2 marca -14 uA con Vin y 454 uA solo con BAT.
 struct ModeloMininodo {
-  float vin = 9.06f, vbat = 4.09f, diodo = 0.21f, caidaVin = 0.21f, vcc = 3.28f;
+  float vin = 9.06f, vbat = 4.09f, diodo = 0.21f, vcc = 3.28f;
+  float caidaVin = 0.21f, caidaVinCargando = 0.34f;
   float vinFuga = 0.48f;          // A0_0 con rele Vin abierto y BAT cerrado
   float adbRazon = 0.157f;        // divisor de ADCBAT
-  float i1mA = 2.10f, i2uAconVin = 480.0f, i2uAsoloBat = 423.0f;
-  bool diodoAbierto = false;
+  float i1mA = 2.10f;             // consumo del nodo desde Vin
+  float iCargaMA = 157.0f;        // corriente del cargador si la pila no esta llena
+  float vbatRecarga = 4.05f;      // el cargador carga bajo esta tension
+  float subeCargando = 0.28f;     // la tension en bornes sube mientras carga
+  float i2uAconVin = 480.0f, i2uAconVinCargando = -14.0f, i2uAsoloBat = 423.0f;
+  bool diodoAbierto = false, diodoCorto = false;
 } mm;
 
+// Placa de las fotos del 10-12-2026: buena, con la pila medio descargada.
+ModeloMininodo mininodoDescargado() {
+  ModeloMininodo m;
+  m.vin = 8.95f;
+  m.vbat = 3.78f;
+  m.i2uAsoloBat = 454.0f;
+  return m;
+}
+
+bool mnCargandoSim() { return releVinOn() && releBatOn() && mm.vbat < mm.vbatRecarga; }
+float mnVbatBornes() { return mm.vbat + (mnCargandoSim() ? mm.subeCargando : 0.0f); }
+
 float mnVsys() {
-  if (releVinOn()) return mm.vin - mm.caidaVin;
-  if (releBatOn() && !mm.diodoAbierto) return mm.vbat - mm.diodo;
+  if (releVinOn()) return mm.vin - (mnCargandoSim() ? mm.caidaVinCargando : mm.caidaVin);
+  if (releBatOn() && !mm.diodoAbierto) return mm.vbat - (mm.diodoCorto ? 0.0f : mm.diodo);
   return 0.0f;
 }
 
@@ -207,19 +227,23 @@ void cargarMininodo() {
     float vcc = (vsys > 3.45f) ? mm.vcc : std::max(0.0f, vsys - 0.15f);
     switch (i) {
       case 0: return vin;
-      case 1: return mm.vbat;
+      case 1: return mnVbatBornes();
       case 2: return vsys;
       default: return vcc;
     }
   };
-  M.vA1 = [](int i) -> float { return (i == 3) ? mm.vbat * mm.adbRazon : 0.0f; };
-  M.i1 = []() -> float { return releVinOn() ? mm.i1mA * 1e-3f + ruido(20e-6f) : ruido(3e-6f); };
+  M.vA1 = [](int i) -> float { return (i == 3) ? mnVbatBornes() * mm.adbRazon : 0.0f; };
+  M.i1 = []() -> float {
+    if (!releVinOn()) return ruido(3e-6f);
+    return (mm.i1mA + (mnCargandoSim() ? mm.iCargaMA : 0.0f)) * 1e-3f + ruido(20e-6f);
+  };
   M.i2 = []() -> float {
     if (!releBatOn()) return ruido(0.3e-6f);
-    return (releVinOn() ? mm.i2uAconVin : mm.i2uAsoloBat) * 1e-6f + ruido(2e-6f);
+    float uA = !releVinOn() ? mm.i2uAsoloBat : (mnCargandoSim() ? mm.i2uAconVinCargando : mm.i2uAconVin);
+    return uA * 1e-6f + ruido(2e-6f);
   };
   M.vbus1 = []() -> float { return releVinOn() ? mm.vin : 0.0f; };
-  M.vbus2 = []() -> float { return mm.vbat; };
+  M.vbus2 = []() -> float { return mnVbatBornes(); };
   M.ruidoAds_V = 0.0005f;
 }
 
@@ -360,7 +384,7 @@ void pruebaDeteccion() {
 }
 
 void pruebaMininodoBueno() {
-  printf("\n== Mininodo bueno ==\n");
+  printf("\n== Mininodo bueno (pila llena) ==\n");
   mm = ModeloMininodo();
   cargarMininodo();
   conectar(1000.0f);
@@ -368,6 +392,8 @@ void pruebaMininodoBueno() {
   CHECK(simIna219.cfg == 0x27FF, "INA219 debe pasar a PGA 40 mV: 0x%04X", simIna219.cfg);
   correr(300);
   mostrar("mininodo en espera");
+  CHECK(filaLcd(0) == "Placa MININODO      " && filaLcd(1) == "UP: carga bateria   " &&
+        filaLcd(2) == std::string(20, ' ') && filaLcd(3) == std::string(20, ' '), "pantalla de inicio");
   logSerial.clear();
   apretar(PIN_BTN_OK);
   correr(1500);
@@ -383,16 +409,14 @@ void pruebaMininodoBueno() {
   CHECK(lcdIgualFb(), "LCD = framebuffer");
   mostrar("resultado pag 1");
   CHECK(lcdContiene("APROBADO"), "texto aprobado");
-  float i2 = mnMed[MF_BAT_VIN][MV_I2];
+  float i2 = mnMed[MF_BAT][MV_I2];
   float i1 = mnMed[MF_BAT_VIN][MV_I1];
-  printf("  I1 = %.3f mA (real 2,100)   I2 = %.1f uA (real 480,0)\n", i1, i2);
+  printf("  I1 = %.3f mA (real 2,100)   I2 solo BAT = %.1f uA (real 423,0)\n", i1, i2);
   CHECK(fabsf(i1 - 2.10f) < 0.06f, "I1 %.3f", i1);
-  CHECK(fabsf(i2 - 480.0f) < 8.0f, "I2 %.1f", i2);
+  CHECK(fabsf(i2 - 423.0f) < 8.0f, "I2 %.1f", i2);
+  CHECK(lcdContiene("I2  42"), "la pagina 1 muestra I2 del paso 2 (~423 uA)");
   CHECK(fabsf(mnMed[MF_BAT][MV_VSYS] - 3.88f) < 0.01f, "Vsys sin Vin %.3f", mnMed[MF_BAT][MV_VSYS]);
   CHECK(mnEval[CK_ADB_1] && mnOk[CK_ADB_1] && mnOk[CK_ADB_2], "ADCBAT/Vbat evaluado y bueno");
-  float adb = mnMed[MF_BAT_VIN][MV_ADB];
-  printf("  ADCBAT = %.4f V con Vbat %.2f V (razon %.4f)\n", adb, mnMed[MF_BAT_VIN][MV_VBAT],
-         adb / mnMed[MF_BAT_VIN][MV_VBAT]);
   apretar(PIN_BTN_DOWN);
   correr(300);
   mostrar("resultado pag 2");
@@ -405,6 +429,24 @@ void pruebaMininodoBueno() {
   CHECK(logContiene("[MININODO] APROBADO"), "log serie");
   for (auto& l : logSerial)
     if (l.find("[MININODO] APROBADO") != std::string::npos) printf("  serie: %s", l.c_str());
+  apretar(PIN_BTN_UP);
+  correr(300);
+  CHECK(mnEstado == MN_ESPERA && lcdContiene("UP: carga bateria"), "UP en la pagina 1 vuelve al inicio");
+
+  printf("\n== Mininodo bueno con la pila medio descargada (fotos del tester) ==\n");
+  mm = mininodoDescargado();
+  apretar(PIN_BTN_OK);
+  correr(9000);
+  const float* b = mnMed[MF_BAT];
+  const float* c = mnMed[MF_BAT_VIN];
+  printf("  solo BAT: Vbat %.2f Vsys %.2f Vcc %.2f I2 %.0f uA | BAT+Vin: Vin %.2f Vbat %.2f Vsys %.2f I1 %.1f mA I2 %.0f uA\n",
+         b[MV_VBAT], b[MV_VSYS], b[MV_VCC], b[MV_I2], c[MV_VIN], c[MV_VBAT], c[MV_VSYS], c[MV_I1], c[MV_I2]);
+  CHECK(mnEstado == MN_FIN && mnAprobado, "la placa de las fotos debe aprobar");
+  for (uint8_t k = 0; k < CK_N; k++) CHECK(!mnEval[k] || mnOk[k], "prueba %u fallo", k);
+  mostrar("pila 3,78 V, pag 1 (foto 1)");
+  apretar(PIN_BTN_DOWN);
+  correr(300);
+  mostrar("pila 3,78 V, pag 2 (foto 2)");
 }
 
 bool mnCorrerTest() {
@@ -418,39 +460,54 @@ void pruebaMininodoFallas() {
   mm = ModeloMininodo(); mm.vcc = 3.05f;
   CHECK(!mnCorrerTest() && !mnOk[CK_VCC_2], "Vcc baja debe rechazar");
   mostrar("Vcc 3,05 V");
-  mm = ModeloMininodo(); mm.i2uAconVin = 900.0f;
-  CHECK(!mnCorrerTest() && !mnOk[CK_I2] && mnOk[CK_I1], "I2 alta debe rechazar");
-  mostrar("I2 900 uA");
+  mm = ModeloMininodo(); mm.i2uAsoloBat = 900.0f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_I2] && mnOk[CK_I1], "I2 alta (solo BAT) debe rechazar");
+  mostrar("I2 900 uA solo BAT");
   mm = ModeloMininodo(); mm.diodoAbierto = true;
   CHECK(!mnCorrerTest() && !mnOk[CK_VSYS_1] && mnOk[CK_VSYS_2], "diodo abierto debe rechazar");
   mostrar("diodo abierto, pag 1");
   apretar(PIN_BTN_DOWN);
   correr(300);
   mostrar("diodo abierto, pag 2");
+  mm = ModeloMininodo(); mm.diodoCorto = true;
+  CHECK(!mnCorrerTest() && !mnOk[CK_VSYS_1], "diodo en corto (Vsys = Vbat) debe rechazar");
+  mm = ModeloMininodo(); mm.caidaVin = 0.9f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_VSYS_2], "caida Vin - Vsys de 0,9 V debe rechazar");
   mm = ModeloMininodo(); mm.vin = 7.5f;
   CHECK(!mnCorrerTest() && !mnOk[CK_VIN_ON], "Vin baja debe rechazar");
-  mm = ModeloMininodo(); mm.vbat = 3.7f;
-  CHECK(!mnCorrerTest() && !mnOk[CK_VBAT_1] && !mnOk[CK_VBAT_2], "bateria baja debe rechazar");
+  mm = ModeloMininodo(); mm.vbat = 3.30f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_VBAT_1], "pila bajo 3,40 V debe rechazar");
+  mostrar("pila a 3,30 V");
+  mm = ModeloMininodo(); mm.vbat = 4.30f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_VBAT_1] && !mnOk[CK_VBAT_2], "pila sobre 4,25 V debe rechazar");
   mm = ModeloMininodo(); mm.vinFuga = 1.5f;
   CHECK(!mnCorrerTest() && !mnOk[CK_VIN_OFF], "Vin sin rele sobre 1 V debe rechazar");
   mm = ModeloMininodo(); mm.adbRazon = 0.180f;   // divisor equivocado (+15 %)
   CHECK(!mnCorrerTest() && !mnOk[CK_ADB_1] && !mnOk[CK_ADB_2], "divisor ADCBAT malo debe rechazar");
   mostrar("divisor ADCBAT +15 %");
-  apretar(PIN_BTN_DOWN);
-  apretar(PIN_BTN_DOWN);
-  correr(300);
-  mostrar("divisor ADCBAT +15 %, pag 3");
+  mm = ModeloMininodo(); mm.i1mA = 0.5f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_I1], "I1 bajo el consumo minimo debe rechazar");
+  mm = ModeloMininodo(); mm.vbat = 3.6f; mm.iCargaMA = 300.0f;
+  CHECK(!mnCorrerTest() && !mnOk[CK_I1], "I1 sobre 250 mA debe rechazar");
   mm = ModeloMininodo(); mm.i1mA = 600.0f;   // satura el INA219 en PGA 40 mV
   CHECK(!mnCorrerTest() && !mnOk[CK_I1], "I1 saturada debe rechazar");
   mostrar("I1 saturada (600 mA)");
+
+  printf("\n== Mininodo: la pila puede estar a cualquier carga ==\n");
+  for (float v : {3.45f, 3.60f, 3.78f, 3.95f, 4.09f, 4.20f}) {
+    mm = mininodoDescargado();
+    mm.vbat = v;
+    bool ok = mnCorrerTest();
+    printf("  Vbat %.2f V: Vsys %.2f Vcc %.2f, con Vin I1 %.1f mA -> %s\n", v, mnMed[MF_BAT][MV_VSYS],
+           mnMed[MF_BAT][MV_VCC], mnMed[MF_BAT_VIN][MV_I1], ok ? "APROBADO" : "RECHAZADO");
+    CHECK(ok, "pila a %.2f V debe aprobar", v);
+  }
 
   printf("\n== Mininodo: bordes de tolerancia (+-4 %% pasa, +-6 %% falla) ==\n");
   for (float f : {0.96f, 1.04f, 0.94f, 1.06f}) {
     bool debe = (f > 0.95f && f < 1.05f);
     mm = ModeloMininodo(); mm.vin *= f; mm.caidaVin *= f;   // Vin y Vsys con Vin se mueven juntos
     CHECK(mnCorrerTest() == debe, "Vin x%.2f", f);
-    mm = ModeloMininodo(); mm.vbat *= f; mm.diodo = mm.vbat - 3.88f * f;   // Vbat y Vsys sin Vin juntos
-    CHECK(mnCorrerTest() == debe, "Vbat x%.2f", f);
     mm = ModeloMininodo(); mm.vcc *= f;
     CHECK(mnCorrerTest() == debe, "Vcc x%.2f", f);
     mm = ModeloMininodo(); mm.adbRazon *= f;
@@ -458,10 +515,12 @@ void pruebaMininodoFallas() {
   }
   for (float f : {0.85f, 1.15f, 0.75f, 1.25f}) {
     bool debe = (f > 0.8f && f < 1.2f);
-    mm = ModeloMininodo(); mm.i1mA *= f;
-    CHECK(mnCorrerTest() == debe, "I1 x%.2f", f);
-    mm = ModeloMininodo(); mm.i2uAconVin *= f;
+    mm = ModeloMininodo(); mm.i2uAsoloBat = MN_REF_I2_UA * f;
     CHECK(mnCorrerTest() == debe, "I2 x%.2f", f);
+  }
+  for (float f : {0.85f, 0.75f}) {
+    mm = ModeloMininodo(); mm.i1mA = MN_REF_I1_MA * f;
+    CHECK(mnCorrerTest() == (f > 0.8f), "I1 x%.2f", f);
   }
   mm = ModeloMininodo();
   CHECK(mnCorrerTest(), "vuelve a aprobar");
@@ -480,6 +539,66 @@ void pruebaMininodoFallas() {
   correr(700);
   CHECK(!releBatOn() && !releVinOn(), "reles OFF al retirar la placa");
   CHECK(perfilActual() == PERF_SIN_PLACA, "sin placa");
+}
+
+void pruebaMininodoCarga() {
+  printf("\n== Mininodo: modo carga ==\n");
+  mm = mininodoDescargado();
+  cargarMininodo();
+  conectar(1000.0f);
+  CHECK(mnEstado == MN_ESPERA, "inicio");
+  // Mantener UP 2 s: abre el modo carga, pero no arranca la carga (sin repeticion)
+  M.pulsos.push_back({PIN_BTN_UP, M.t_ms, M.t_ms + 2000});
+  correr(2300);
+  CHECK(mnEstado == MN_CARGA && !mnCargando && !releBatOn() && !releVinOn(),
+        "mantener UP no arranca la carga");
+  mostrar("modo carga, antes de cargar");
+  CHECK(filaLcd(0) == "UP:cargar  DN:stop  " && lcdContiene("Ponga el mininodo y") &&
+        lcdContiene("apriete los pernos") && lcdContiene("OFF"), "pantalla antes de cargar");
+  apretar(PIN_BTN_OK);
+  CHECK(mnEstado == MN_CARGA && !releBatOn(), "OK no hace nada en el modo carga");
+  apretar(PIN_BTN_UP);
+  correr(5000);
+  CHECK(mnCargando && releBatOn() && releVinOn(), "UP carga: rele BAT y rele Vin ON");
+  mostrar("cargando (pila a 3,78 V)");
+  CHECK(lcdContiene("Vbat  4.06V") && lcdContiene("I1 Vin  159.1 mA") && lcdContiene("I2   -1"),
+        "Vbat, I1 e I2 en pantalla");
+  CHECK(lcdContiene("00:05"), "tiempo de carga");
+  correr(120000);
+  CHECK(lcdContiene("02:05"), "tiempo de carga a los 2 min");
+  apretar(PIN_BTN_DOWN);
+  correr(300);
+  CHECK(mnEstado == MN_ESPERA && !mnCargando && !releBatOn() && !releVinOn(), "DN apaga todo y vuelve al inicio");
+  CHECK(logContiene("[MININODO] carga detenida"), "log de carga");
+
+  // Pila llena: el cargador termina, I1 baja al consumo del nodo -> LLENA
+  mm = ModeloMininodo(); mm.vbat = 4.12f;
+  apretar(PIN_BTN_UP);
+  apretar(PIN_BTN_UP);
+  correr(1500);
+  CHECK(lcdContiene("LLENA"), "pila llena");
+  mostrar("pila llena");
+  apretar(PIN_BTN_DOWN);
+
+  // Proteccion: Vbat sobre 4,30 V corta la carga
+  mm = ModeloMininodo(); mm.vbat = 4.35f;
+  apretar(PIN_BTN_UP);
+  apretar(PIN_BTN_UP);
+  correr(1000);
+  CHECK(mnCargaCorte && !mnCargando && !releBatOn() && !releVinOn(), "corte por Vbat alta");
+  mostrar("corte por Vbat alta");
+  apretar(PIN_BTN_DOWN);
+  CHECK(mnEstado == MN_ESPERA, "DN vuelve al inicio despues del corte");
+
+  // Retirar la placa mientras carga: reles OFF
+  mm = mininodoDescargado();
+  apretar(PIN_BTN_UP);
+  apretar(PIN_BTN_UP);
+  correr(500);
+  CHECK(mnCargando && releBatOn(), "cargando");
+  M.rId = 1e12f;
+  correr(700);
+  CHECK(!releBatOn() && !releVinOn() && perfilActual() == PERF_SIN_PLACA, "reles OFF al retirar la placa cargando");
 }
 
 void pruebaMininodoSinIna228() {
@@ -639,6 +758,7 @@ int main(int argc, char** argv) {
   pruebaDeteccion();
   pruebaMininodoBueno();
   pruebaMininodoFallas();
+  pruebaMininodoCarga();
   pruebaMininodoSinIna228();
   pruebaHidro();
   CHECK(M.lcdFueraDeFila == 0, "escrituras fuera de la fila: %d", M.lcdFueraDeFila);

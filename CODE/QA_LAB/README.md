@@ -5,6 +5,7 @@ No es el QC LemBot / LemPDA portátil: ese está en `CODE/Vx.y.z/` y su historia
 
 | Versión | Firmware | Uso |
 |---|---|---|
+| 0.1.0.3 | `V0.1.0.3/qa_bot_v0_1_0_3/qa_bot_v0_1_0_3.ino` | Mininodo: acepta la pila a cualquier carga y compara Vsys y Vcc con Vbat y Vin. Modo carga con UP. |
 | 0.1.0.2 | `V0.1.0.2/qa_bot_v0_1_0_2/qa_bot_v0_1_0_2.ino` | Hidro: conversión con 165 Ω (0,66 V = 4 mA = 0 m). Detecta lazo abierto. |
 | 0.1.0.1 | `V0.1.0.1/qa_bot_v0_1_0_1/qa_bot_v0_1_0_1.ino` | Referencias del mininodo tomadas de una placa buena (±5 %). Revisa el divisor ADCBAT. |
 | 0.1.0.0 | `V0.1.0.0/qa_bot_v0_1_0_0/qa_bot_v0_1_0_0.ino` | Detecta la placa hija y abre su test. INA228 en 0x41. Probada en el tester. |
@@ -16,14 +17,15 @@ CODE/QA_LAB/
   V0.0.4/qa_bot_v0_0_4/       firmware original
   V0.1.0.0/qa_bot_v0_1_0_0/   primera versión con detección de placas
   V0.1.0.1/qa_bot_v0_1_0_1/   referencias del mininodo
-  V0.1.0.2/qa_bot_v0_1_0_2/   firmware actual
-  V0.1.0.2/sim_pc/            simulador en PC de la v0.1.0.2
+  V0.1.0.2/qa_bot_v0_1_0_2/   conversión del hidro con 165 Ω
+  V0.1.0.3/qa_bot_v0_1_0_3/   firmware actual
+  V0.1.0.3/sim_pc/            simulador en PC de la v0.1.0.3
 ```
 
 Cada sketch está en una carpeta con su mismo nombre. El IDE de Arduino lo exige.
 Anotar aquí los cambios de cada versión nueva del QA Lab.
 
-# LEM QA Bot · v0.1.0.2
+# LEM QA Bot · v0.1.0.3
 
 Tester de laboratorio con ESP8266, LCD 20x4 y 3 botones (UP, OK, DOWN).
 Cada placa hija tiene una resistencia R_ID. El tester la lee, reconoce la placa
@@ -131,63 +133,106 @@ Si la R_ID mide 1,1 kΩ, el ADC está bien: cambiarla por 1,0 kΩ.
 
 | Pantalla | OK | UP / DOWN |
 |---|---|---|
-| Mininodo en espera | inicia el test | — |
+| Mininodo en el inicio | inicia el test | UP: abre el modo carga |
+| Mininodo en modo carga | — | UP: carga (relé BAT y relé Vin ON). DOWN: apaga todo y vuelve al inicio |
 | Mininodo en test | cancela y abre los relés | — |
-| Mininodo con resultado | repite el test | cambia de página (1/3, 2/3, 3/3) |
+| Mininodo con resultado | repite el test | DOWN: página siguiente. UP: página anterior; en la página 1 vuelve al inicio |
 | Hidro en configuración | inicia la medición | rango −/+ 10 mH2O (mantener = repetir) |
 | Hidro midiendo | reinicia para otro sensor | página principal / tabla de puntos |
 | Otras placas y sin placa | — | resumen / canales ADS / INA y chips |
 
+En el mininodo, UP y DOWN no se repiten al mantenerlos apretados. Así, mantener UP no arranca la carga.
+
 ## Perfil mininodo
 
-Al apretar OK, el tester corre esta secuencia (unos 8 s):
+Pantalla de inicio:
+
+```
+Placa MININODO
+UP: carga bateria
+
+
+```
+
+OK inicia el test. UP abre el modo carga.
+
+### Modo carga
+
+Sirve para cargar la pila del mininodo antes del test. El cargador es el del propio nodo.
+
+1. Poner el mininodo en la placa hija y apretar los pernos.
+2. En el inicio, apretar UP. El tester abre el modo carga con los relés todavía abiertos.
+3. Apretar UP otra vez. El tester cierra el relé BAT y el relé Vin (9 V), y el nodo carga su pila.
+4. Para terminar, apretar DOWN. El tester abre los 2 relés y vuelve al inicio.
+
+```
+UP:cargar  DN:stop          UP:cargar  DN:stop
+Vbat  3.78V  OFF            Vbat  4.06V  12:34
+Ponga el mininodo y         I1 Vin  159.1 mA
+apriete los pernos          I2   -14.0 uA
+  (antes de cargar)            (cargando)
+```
+
+- Fila 2: Vbat (A0_1) y el estado: `OFF`, tiempo de carga (mm:ss), `LLENA` o `CORTE`.
+- Fila 3: corriente del INA219 en la rama de Vin (carga + consumo del nodo).
+- Fila 4: corriente del INA228 en µA.
+- `LLENA`: Vbat ≥ 4,10 V e I1 ≤ 10 mA (el cargador terminó). La carga sigue hasta DOWN.
+- `CORTE`: si Vbat pasa 4,30 V, el tester abre los relés para proteger la pila.
+- OK no hace nada en el modo carga. Al retirar la placa, los relés se abren.
+
+### Test
+
+Al apretar OK en el inicio, el tester corre esta secuencia (unos 8 s):
 
 1. Relés abiertos. Mide la corriente de reposo (solo informativa).
-2. Cierra el relé BAT. Sin Vin, Vsys sale de la batería por el diodo.
-3. Cierra también el relé Vin. Mide con la fuente de 9 V.
+2. Cierra el relé BAT. Sin Vin, Vsys sale de la pila por el diodo.
+3. Cierra también el relé Vin. Mide con la fuente de 9 V. Si la pila no está llena, el nodo la carga.
 4. Abre los relés y muestra el resultado.
 
-Resultado, página 1 (valores del paso 3), con la placa buena de referencia:
+Resultado de una placa buena con la pila a 3,78 V (fotos del 10-12-2026, corregidas en la v0.1.0.3):
 
 ```
-Vin 9.06✓ Vbt 4.09✓
-Vsy 8.85✓ Vcc 3.28✓
-I1 2.10mA✓I2  480uA✓
-ADB 0.64✓ APROBADO
+Vin 8.95✓ Vbt 4.06✓       Sin Vin/solo BAT 2/3
+Vsy 8.61✓ Vcc 3.29✓       Vin 0.47✓ Vbt 3.78✓
+I1  159mA✓I2  454uA✓      Vsy 3.57✓ Vcc 3.29✓
+ADB 0.64✓ APROBADO        I1 -0.1mA I2  454uA✓
 ```
 
-La marca de cada señal resume sus pruebas en los pasos 2 y 3. La página 2 muestra
-el paso 2. La página 3 muestra el reposo, la razón ADCBAT/Vbat de los pasos 2 y 3 y la R_ID.
+- La página 1 muestra los valores del paso 3, salvo **I2, que es la del paso 2** (solo BAT).
+- La marca de cada tensión resume sus pruebas en los pasos 2 y 3.
+- La página 3 muestra el reposo, la razón ADCBAT/Vbat de los pasos 2 y 3 y la R_ID.
 
-**Referencias.** Son las lecturas de una placa mininodo buena en este tester (30-11-2026).
-Están en la sección 7 del firmware (constantes `MN_REF_...`, `MN_TOL_V` y `MN_TOL_I`).
+**La pila puede estar a cualquier carga.** El tester acepta Vbat de 3,40 a 4,25 V. Después
+compara Vsys y Vcc con lo que corresponde a la Vbat y la Vin medidas. Las constantes están
+en la sección 7 del firmware (`MN_...`).
 
-| Señal | Canal | Paso 2 (solo BAT) | Paso 3 (BAT + Vin) | Tolerancia |
-|---|---|---:|---:|---|
-| Vin | A0_0 | máx. 1,0 V (buena: 0,48 V) | 9,06 V | ±5 % |
-| Vbat | A0_1 | 4,09 V | 4,09 V | ±5 % |
-| Vsys | A0_2 | 3,88 V | 8,85 V | ±5 % |
-| Vcc | A0_3 | 3,28 V | 3,28 V | ±5 % |
-| ADCBAT / Vbat | A1_3 / A0_1 | 0,157 | 0,157 | ±5 % |
-| I1 (INA219) | INA1 | se muestra (buena: −0,1 mA) | 2,10 mA | ±20 % |
-| I2 (INA228) | INA2 | se muestra (buena: 423 µA) | 480 µA | ±20 % |
+| Prueba | Paso 2 (solo BAT) | Paso 3 (BAT + Vin) | Tolerancia |
+|---|---|---|---|
+| Vin (A0_0) | máx. 1,0 V (fuga normal: 0,48 V) | 9,06 V | ±5 % |
+| Vbat (A0_1) | 3,40 a 4,25 V | 3,40 a 4,25 V | rango |
+| Vsys (A0_2) | Vbat − 0,21 V | Vin − 0,21 V | ±5 % del valor esperado |
+| Vcc (A0_3) | 3,28 V, o Vsys − 0,15 V si Vsys es baja | igual | ±5 % |
+| ADCBAT / Vbat (A1_3) | 0,157 | 0,157 | ±5 % |
+| I1, INA219 | se muestra | 1,68 a 250 mA | mín. = 2,10 mA − 20 % |
+| I2, INA228 | 440 µA | se muestra | ±20 % |
 
-- **Vin sin relé.** La placa buena marca 0,48 V por fuga. ±5 % de 0,48 V es ±0,02 V,
-  demasiado fino para una fuga. Por eso el firmware solo exige un máximo de 1,0 V.
-  Esa prueba confirma que el relé Vin abre.
-- **Vbat.** ±5 % de 4,09 V es de 3,89 a 4,29 V. Con la pila bajo 3,89 V el nodo sale
-  rechazado. Cargar la pila antes del test.
-- **Diodo de Vsys.** La caída real es 0,21 V (Schottky), no 0,7 V.
+- **Vbat sube con Vin.** Con la pila descargada, el cargador del nodo la carga en el paso 3
+  y la tensión en bornes sube: de 3,78 a 4,06 V en la placa de las fotos.
+- **Vsys.** El diodo es Schottky: 0,21 V solo con BAT. Con Vin, la caída va de 0,21 V
+  (pila llena) a 0,34 V (cargando a 159 mA). Ambas caben en ±5 % de Vin.
+- **Vcc.** Con la pila baja, Vsys queda cerca de 3,3 V y el regulador pierde margen. Por eso
+  el valor esperado es el menor entre 3,28 V y Vsys − 0,15 V.
+- **I1** incluye la carga de la pila: 2,10 mA con la pila llena y 159 mA con la pila a 3,78 V.
+  Por eso solo tiene un mínimo (consumo del nodo − 20 %) y un máximo (250 mA, `MN_I1_MAX_MA`).
+- **I2** se revisa solo con BAT, cuando la pila alimenta al nodo: 423 y 454 µA en 2 placas
+  buenas. Con Vin depende de la carga de la pila (480 µA llena, −14 µA cargando).
+- **Pila bajo 3,40 V.** El nodo sale rechazado por Vbat. Cargar la pila con el modo carga.
 - **ADCBAT.** Es un divisor de la batería en el nodo. Da 0,644 V con 4,1 V: la razón es
   0,157, o sea R_arriba = 5,37 × R_abajo. Ejemplos que calzan: 53,6k/10k (E96) o 330k/62k.
-  El tester compara la razón ADCBAT/Vbat y no el voltaje, para que no dependa de la carga
-  de la pila. La revisa con y sin Vin.
-- **Corrientes ±20 %.** El INA219 resuelve 0,1 mA por cuenta, o sea 5 % de 2,1 mA.
-  Con ±5 % rechazaría placas buenas. Para cambiarlo, editar `MN_TOL_I`.
+  El tester compara la razón y no el voltaje, para que no dependa de la carga de la pila.
 - **Confirmado en el tester real:** GPIO0 maneja el relé Vin, GPIO2 el relé BAT, e INA1
   está en la rama de Vin (marca −0,1 mA sin Vin).
 - En este perfil el INA219 trabaja con PGA ±40 mV (máx. 400 mA con 0,1 Ω).
-- `MN_RESTAR_REPOSO = true` resta la corriente del paso 1. Ver *INA228*.
 
 ## INA228
 
@@ -207,14 +252,11 @@ con un consumo de ~500 µA.
 - Para medir ~500 µA, usar un shunt de 0,1 Ω. Con el de 15 mΩ el offset puede llegar a ±67 µA.
 - Al cambiar el shunt, actualizar `INA2_SHUNT_OHM` e `INA2_IMAX_A`.
 
-**Primera prueba real.** Con los relés abiertos, el INA228 (shunt de 15 mΩ) marcó
-**−73 µA**. Con el relé abierto no circula corriente, así que es el offset del INA228:
-−73 µA × 15 mΩ = −1,1 µV. Entonces la referencia I2 = 480 µA lleva ese offset, y la
-corriente real del nodo es cercana a 553 µA. Hay 2 formas de corregirlo:
-
-1. Cambiar el shunt por uno de 0,1 Ω. El offset baja a unos ±10 µA.
-2. Poner `MN_RESTAR_REPOSO = true`. El tester resta la lectura del paso 1 en cada test.
-   En ese caso, cambiar también `MN_REF_I2_UA` a ~553 y `MN_REF_I1_MA` a ~2,20.
+**Pruebas reales.** Con los relés abiertos (paso 1), el INA228 marcó −73 µA en una placa
+y 459 µA en otra. Entonces, según la placa, por el INA228 circula corriente aunque el relé
+BAT esté abierto, y el paso 1 no sirve como cero. Por eso `MN_RESTAR_REPOSO` queda en `false`.
+Con el shunt de 15 mΩ, el offset puede llegar a ±67 µA. Para medir I2 con más exactitud,
+cambiar el shunt por uno de 0,1 Ω (offset de unos ±10 µA).
 
 ## Perfil hidroestático
 
@@ -318,6 +360,18 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 [HIDRO] APROBADO;rango=100;ptos=6;R2=0.999998;pend=0.99990;offset=-0.004;emax=0.006;span=99.99
 ```
 
+## Cambios en la v0.1.0.3
+
+- Mininodo: la pila puede estar a cualquier carga (3,40 a 4,25 V). Vsys se compara con
+  Vbat − 0,21 V (solo BAT) y con Vin − 0,21 V (con Vin). Vcc considera la caída del regulador.
+- I1 incluye la carga de la pila: solo tiene mínimo (1,68 mA) y máximo (250 mA).
+- I2 se revisa en el paso 2 (solo BAT) con 440 µA ±20 %. La página 1 muestra esa I2.
+- Pantalla de inicio nueva: "Placa MININODO" y "UP: carga bateria".
+- Modo carga: UP cierra el relé BAT y el relé Vin, DOWN abre todo y vuelve al inicio.
+  Muestra Vbat, tiempo, I1 e I2. Corta si Vbat pasa 4,30 V.
+- En el resultado, UP en la página 1 vuelve al inicio.
+- En el mininodo, UP y DOWN no se repiten al mantenerlos apretados.
+
 ## Cambios en la v0.1.0.2
 
 - Hidro: la conversión usa la resistencia de 165 Ω de la placa hija. 0,66 V = 4 mA = 0 m
@@ -353,14 +407,18 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
 - **Simulador en PC** (`sim_pc/`). Compila el `.ino` real con g++ contra mocks del core
   ESP8266, del bus I2C (registros del INA219 y del INA228), del ADS1115 y del LCD.
   Sin warnings con `-Wall -Wextra -Wformat=2`, con AddressSanitizer y UBSan.
-  Para correrlo: `CODE/QA_LAB/V0.1.0.2/sim_pc/correr.sh`.
-- **475 pruebas sin fallas:**
+  Para correrlo: `CODE/QA_LAB/V0.1.0.3/sim_pc/correr.sh`.
+- **511 pruebas sin fallas:**
   - Detección: 10 placas × 18 combinaciones (R ±2 %, ganancia del ADC ±6 %, 3V3 ±1,5 %).
-  - Mininodo: la placa buena de referencia aprueba con los mismos valores del tester real.
-    Rechaza Vcc baja, I2 alta, diodo abierto, Vin baja, batería baja, fuga de Vin sobre
-    1 V, divisor ADCBAT equivocado, INA219 saturado y falta de INA228.
-  - Bordes: cada tensión y la razón ADCBAT pasan con ±4 % y fallan con ±6 %. Cada
-    corriente pasa con ±15 % y falla con ±25 %.
+  - Mininodo: aprueban la placa con la pila llena (4,09 V) y la de las fotos con la pila a
+    3,78 V (carga a 159 mA). También aprueba con la pila a 3,45; 3,60; 3,95 y 4,20 V.
+  - Modo carga: mantener UP no arranca la carga, UP carga, DOWN apaga y vuelve, `LLENA`,
+    corte sobre 4,30 V y relés abiertos al retirar la placa cargando.
+    Rechaza Vcc baja, I2 alta, diodo abierto o en corto, caída Vin − Vsys de 0,9 V, Vin baja,
+    pila bajo 3,40 V o sobre 4,25 V, fuga de Vin sobre 1 V, divisor ADCBAT equivocado, I1 bajo
+    el mínimo o sobre 250 mA, INA219 saturado y falta de INA228.
+  - Bordes: Vin, Vcc y la razón ADCBAT pasan con ±4 % y fallan con ±6 %. I2 pasa con
+    ±15 % y falla con ±25 %. I1 pasa con −15 % y falla con −25 %.
   - Cancelar con OK y retirar la placa en medio del test: los relés quedan abiertos.
   - Hidro, conversión con 165 Ω: 0,66 V = 0 m, 1,98 V = mitad del rango y 3,30 V = rango
     completo, para 10, 100 y 200 m. A presión cero, la pantalla muestra 0,660 V y 0,00 m.
@@ -376,8 +434,10 @@ los 2 INA y el estado de los chips. Los relés quedan abiertos.
   de relés, las lecturas, el INA228 y la pantalla funcionan. Las referencias salen de esa prueba.
 - **Probado en hardware (01-12-2026, v0.1.0.1):** placa hija del hidro con 2 presostatos.
   Así apareció el error de conversión que corrige la v0.1.0.2.
-- **No verificado en hardware:** la conversión de la v0.1.0.2 con la placa del hidro y la
-  numeración del conector.
+- **Probado en hardware (10-12-2026, v0.1.0.2):** mininodo bueno con la pila a 3,78 V.
+  Salió rechazado por Vbat, Vsys e I1. La v0.1.0.3 corrige esa lógica.
+- **No verificado en hardware:** la lógica y el modo carga de la v0.1.0.3, la conversión
+  de la v0.1.0.2 con la placa del hidro y la numeración del conector.
 
 # LEM QA Bot · v0.0.4
 
