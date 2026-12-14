@@ -6,6 +6,41 @@ Convenciones:
 - El encabezado de cada `.ino` indica el MCU para el que está hecho.
 - Nombres de archivo del S3: `esp-s3-v0.2.x`.
 
+## 0.1.7 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
+Carpeta `CODE/V0.1.7/tester_esp32_v0_1_7/`, con `tester_esp32_v0_1_7.ino` e `index_html.h` en la misma carpeta.
+- Pinout de la placa del tester, el mismo de la 0.1.5:
+  - Encoder en GP0/GP1, BACK en GP2, CONFIRM en GP3 y el botón del encoder en GP5.
+  - SDI-12 RX / Pulse1 en GP6; SDI-12 TX / Pulse2 / SHT10 data en GP7.
+  - **SDA en GP8 y SCL en GP9.**
+  - SHT10 clk en GP10 y UART en GP20.
+- Pantalla, encoder y botones como en la 0.1.5, más la web de la 0.2.2 / 0.1.6.
+- La red WiFi arranca **apagada**:
+  - Se enciende sola si no se detecta la pantalla (0x3C o 0x3D).
+  - Si no, se enciende desde el menú nuevo **"12: WiFi"**, que muestra la red (`LemPDA-XXXX`), la clave y la IP (`192.168.4.1`). OK la enciende o la apaga.
+  - Mientras está encendida, el menú principal muestra "WiFi" en el pie.
+- La clave es `AP_PASS`, al inicio del código. Si tiene de 1 a 7 caracteres, el sketch no compila y explica por qué; `""` crea una red abierta.
+- **LED RGB del C3 "Pro" en GP8** (que en esta placa es SDA): el LED recibe el tráfico I2C como colores. `RGB_LED_MODO` elige qué hacer:
+  - 0: no tocarlo.
+  - 1: mantenerlo apagado.
+  - 2: LED de estado.
+
+  En los modos 1 y 2, después de usar el I2C se lo suelta un instante para mandarle al LED su color.
+- La pantalla solo envía las franjas que cambiaron.
+- La corriente, los tests, el UART y el Soil corren en segundo plano, y se corre una prueba a la vez.
+- GP6/GP7 los comparten SDI-12, Sense-QC y el SHT10, y nunca se usan a la vez:
+  - El bus SDI-12 toma los pines recién al usarlo y los suelta al terminar.
+  - Sense-QC y Weather-QC esperan mientras el bus los tiene.
+  - El SHT10 de la web se lee con un botón; en las pantallas, cada 3 s como mucho.
+- Sin INA228 el equipo ya no se queda detenido: avisa en la pantalla y en la web, y el resto (SDI-12, sensores, web) funciona.
+- Apagar la red WiFi cancela una tarea SDI-12 de la web a medias, para que no queden bloqueados el bus ni los tests.
+- Arreglos de pantalla que venían de antes:
+  - El mínimo del gráfico caía fuera del marco, sobre el pie.
+  - En RAW > INA228, la última fila se encimaba con el pie.
+  - En RAW > ADS1115, la batería se encimaba con el pie; ahora va en la fila de A3.
+  - "Visor / Editor SDI-12" se cortaba a la derecha.
+  - El pie de Config al editar tocaba la barra.
+  - La pantalla Pinout atribuía el dato del SHT10 a GP6; el código siempre usó GP7.
+
 ## 0.1.6 - ESP32-C3 sin pantalla ni botones (solo web)
 Carpeta `CODE/V0.1.6/tester_esp32_v0_1_6/`, con `tester_esp32_v0_1_6.ino` e `index_html.h` en la misma carpeta.
 - La misma GUI web y la misma red que la 0.2.2 (`LemPDA-XXXX`, clave `12345678`, `http://192.168.4.1`), sin OLED, encoder ni botones.
