@@ -1,13 +1,47 @@
 # Changelog - QC LemBot / LemPDA
 
 Convenciones:
-- Cada versión va en su propia carpeta `CODE/Vx.y.z/`.
+- `CODE/` se ordena por MCU: `C3 & C3 Pro`, `S3`, `C6`, `S2` y `Arduino Nano`.
+- Cada versión va en su propia carpeta `CODE/<MCU>/Vx.y.z/`.
 - La serie 0.x es de desarrollo. La 1.0 queda reservada para el firmware listo para terreno.
 - El encabezado de cada `.ino` indica el MCU para el que está hecho.
 - Nombres de archivo del S3: `esp-s3-v0.2.x`.
 
+## 0.1.8 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
+Carpeta `CODE/C3 & C3 Pro/V0.1.8/tester_esp32_v0_1_8/`, con `tester_esp32_v0_1_8.ino` e `index_html.h` en la misma carpeta. Mismo pinout que la 0.1.7.
+- **Red WiFi al encender**: ítem nuevo "WiFi inicio" en Config, que se guarda en la EEPROM.
+  - OFF (por defecto): la red arranca apagada.
+  - ON: la red se enciende al arrancar, aunque haya pantalla.
+  - Sin pantalla, la red se enciende siempre.
+  - Para cambiarlo: OK edita, girar a la derecha = ON, a la izquierda = OFF, OK guarda. BACK al editar vuelve a OFF.
+  - También en la web: pestaña Equipo, "Red WiFi al encender" (OFF / ON).
+  - Una EEPROM grabada por una versión anterior queda en OFF.
+  - La pantalla "12: WiFi" muestra el valor ("Apagada. Al encender: OFF").
+- **Salida por el USB serie** (115200 baudios), solo en estas opciones:
+  - Corriente (también el gráfico y la tabla), cada 0,5 s: `I: x;Imean: x;Imed: x;IMax: x;Imin: x;V: x;mAh: x;Uso_h: x;Estado: x;Muestras: n`. Las corrientes van en mA.
+  - Al terminar una grabación y al abrir la tabla, salen las muestras (`t_s;I_mA;mAh`).
+  - Datos RAW, cada 1 s: los datos de las 4 páginas (INA228, ADS1115 A0 a A3 y batería, GPIO, BME280, SHT10 y SHT30).
+  - Temp & Hum, cada 1 s: BME280, SHT10 y SHT30, con la diferencia de temperatura y el estado de cada SHT. Los estados son `OK`, `FUERA`, `NA` (sin sensor) y `SIN_REF` (sin BME280).
+  - UART Monitor: lo que llega por GP20, tal cual.
+  - Un dato que falta sale como `nan`. Al entrar a cada opción sale una línea `# ...` que la describe.
+  - El resto de las opciones no imprime nada.
+- **SDI-12 por el USB serie**: el mismo menú de la pantalla, con números. Cada número hace lo mismo que el botón en esa pantalla, así la pantalla y el monitor serie muestran lo mismo.
+  - Inicio: `1` escanea y `0` vuelve al menú principal.
+  - Lista: el número de un sensor lo abre y lo mide con aC!. El último número es "Cambiar ID". `0` vuelve.
+  - Sensor: `1` mide con aC!, `2` mide con aM! y `0` vuelve a la lista.
+  - Cambiar ID: primero el número del sensor a renombrar, después el ID nuevo (un carácter libre; `-` vuelve).
+  - Funciona con cualquier fin de línea del monitor serie (NL, CR, ambos o ninguno).
+  - Fuera del menú SDI-12, lo que llega por la serie sigue siendo de la sonda DFM (Soil-QC).
+- **Pinout** en 3 páginas. La primera es el dibujo del conector de la placa (2×8: GND, SDA, SCL, 10, TX, RX1, RX2, RX3 / VCC, INA+, INA-, SDI_RX, SDI_TX, ADC3, ADC2, ADC1).
+- Al arrancar, la pantalla se busca 3 veces, porque algunas tardan en responder al encenderse.
+- Arreglos que venían de antes:
+  - RAW > INA228: la potencia salía 1000 veces más chica. mA × V ya da mW, y el código lo dividía por 1000.
+  - Sin BME280, Temp & Hum decía "no detect." para el SHT10 y el SHT30 aunque estuvieran conectados, porque solo los mostraba si había referencia. Ahora los muestra sin la diferencia, y el estado dice "Sin ref. BME280".
+  - Sin BME280, RAW > Sensores mostraba "P:nanhPa".
+  - Esas pantallas ya no leen los sensores ausentes, igual que la web.
+
 ## 0.1.7 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
-Carpeta `CODE/V0.1.7/tester_esp32_v0_1_7/`, con `tester_esp32_v0_1_7.ino` e `index_html.h` en la misma carpeta.
+Carpeta `CODE/C3 & C3 Pro/V0.1.7/tester_esp32_v0_1_7/`, con `tester_esp32_v0_1_7.ino` e `index_html.h` en la misma carpeta.
 - Pinout de la placa del tester, el mismo de la 0.1.5:
   - Encoder en GP0/GP1, BACK en GP2, CONFIRM en GP3 y el botón del encoder en GP5.
   - SDI-12 RX / Pulse1 en GP6; SDI-12 TX / Pulse2 / SHT10 data en GP7.
@@ -42,7 +76,7 @@ Carpeta `CODE/V0.1.7/tester_esp32_v0_1_7/`, con `tester_esp32_v0_1_7.ino` e `ind
   - La pantalla Pinout atribuía el dato del SHT10 a GP6; el código siempre usó GP7.
 
 ## 0.1.6 - ESP32-C3 sin pantalla ni botones (solo web)
-Carpeta `CODE/V0.1.6/tester_esp32_v0_1_6/`, con `tester_esp32_v0_1_6.ino` e `index_html.h` en la misma carpeta.
+Carpeta `CODE/C3 & C3 Pro/V0.1.6/tester_esp32_v0_1_6/`, con `tester_esp32_v0_1_6.ino` e `index_html.h` en la misma carpeta.
 - La misma GUI web y la misma red que la 0.2.2 (`LemPDA-XXXX`, clave `12345678`, `http://192.168.4.1`), sin OLED, encoder ni botones.
 - **I2C movido a SDA = GP0 y SCL = GP1** (antes GP8/GP9). GP0 y GP1 eran el encoder y no son pines de strapping. GP8 queda para el LED RGB.
 - LED RGB de estado en GP8 (`USE_RGB_LED`):
@@ -64,7 +98,7 @@ Carpeta `CODE/V0.1.6/tester_esp32_v0_1_6/`, con `tester_esp32_v0_1_6.ino` e `ind
 - Arreglado: en la primera subida de la 0.1.6, el JSON de `/api/data` salía inválido por un comentario mal ubicado, y la página no recibía datos.
 
 ## 0.2.2 - ESP32-S3 LOLIN Mini (portal web)
-Carpeta `CODE/V0.2.2/esp-s3-v0.2.2/`, con `esp-s3-v0.2.2.ino` e `index_html.h` en la misma carpeta.
+Carpeta `CODE/S3/V0.2.2/esp-s3-v0.2.2/`, con `esp-s3-v0.2.2.ino` e `index_html.h` en la misma carpeta.
 - Red WiFi propia `LemPDA-XXXX` (últimos 4 dígitos hex de la MAC), clave `12345678` (`AP_PASS`). WPA2 no acepta claves de menos de 8 caracteres.
 - Portal cautivo: al conectarse, el teléfono abre `http://192.168.4.1`. Cualquier otra URL redirige a la página.
 - GUI web con 5 pestañas, para usar el equipo sin pantalla, encoder ni botones:
@@ -81,6 +115,7 @@ Carpeta `CODE/V0.2.2/esp-s3-v0.2.2/`, con `esp-s3-v0.2.2.ino` e `index_html.h` e
 - ADS1115, BME280, SHT30 y SHT10 se leen para la web solo mientras la pestaña Sensores está abierta.
 
 ## 0.2.1 - ESP32-S3 LOLIN Mini
+Archivo `CODE/S3/V0.2.1/esp-s3-v0.2.1.ino`.
 - Página 1 de corriente en orden actual, mediana, máxima, mínima.
 - La vista del sensor SDI-12 muestra el fabricante, el modelo, la versión, la serie y la versión SDI-12 (aI!) junto a los valores.
 - Arreglos:
@@ -91,19 +126,23 @@ Carpeta `CODE/V0.2.2/esp-s3-v0.2.2/`, con `esp-s3-v0.2.2.ino` e `index_html.h` e
   - TX SDI-12 queda en reposo al salir del módulo.
 
 ## 0.1.5 - ESP32-C3
+Archivo `CODE/C3 & C3 Pro/V0.1.5/tester_esp32_v0_1_5.ino`.
 - Los mismos cambios y arreglos que la 0.2.1. En el C3, TX SDI-12 no se toca, porque sus pines son compartidos con Pulse y SHT10.
 
 ## 0.2.0 - ESP32-C6 Super Mini y ESP32-S3 LOLIN Mini
-- Port al C6 con pines seguros (`tester_esp32c6_v0_2_0.ino`). LED RGB para debug visual y menú Zigbee (work in progress).
-- Port al S3 (`esp-s3-v0.2.0.ino`). Batería por ADC interno en GP1 (ADC1, sigue funcionando con WiFi) y SDI-12 en GP13/GP10.
+- Port al C6 con pines seguros (`CODE/C6/V0.2.0/tester_esp32c6_v0_2_0.ino`). LED RGB para debug visual y menú Zigbee (work in progress).
+- Port al S3 (`CODE/S3/V0.2.0/esp-s3-v0.2.0.ino`). Batería por ADC interno en GP1 (ADC1, sigue funcionando con WiFi) y SDI-12 en GP13/GP10.
 
 ## 0.1.4 - ESP32-C3
+Archivo `CODE/C3 & C3 Pro/V0.1.4/tester_esp32_v0_1_4.ino`.
 - SDI-12 mide con aC! por defecto. El click del encoder vuelve a pedir la medición con aM!.
 
 ## 0.1.3 - ESP32-C3
+Archivo `CODE/C3 & C3 Pro/V0.1.3/tester_esp32_v0_1_3.ino`.
 - La vista SDI-12 tiene scroll y muestra todos los valores (aD0!..aD9!) con el formato "- valor".
 
 ## 0.1.2 - ESP32-C3
+Archivo `CODE/C3 & C3 Pro/V0.1.2/tester_esp32_v0_1_2.ino`.
 - Front-end SDI-12 de hardware con 2 pines por bit-bang: TX GPIO7 → SN74LVC1G3157 → SN74LVC1G240 y RX GPIO6 ← SN74AHC1G14.
 
 ## 0.1.1 y 0.1.0.2 - ESP32-C3 (archivos perdidos, no están en el repositorio)
@@ -112,14 +151,24 @@ Carpeta `CODE/V0.2.2/esp-s3-v0.2.2/`, con `esp-s3-v0.2.2.ino` e `index_html.h` e
 - Estos cambios están incluidos desde la 0.1.2.
 
 ## 0.1.0.1 - ESP32-C3
+Archivo `CODE/C3 & C3 Pro/V0.1.0.1/tester_esp32_v0_1_0_1.ino`.
 - Firmware original: Corriente, Sense-QC, Weather-QC, Soil-QC, RAW, Temp & Hum, UART, Descarga, Config y Pinout.
 
 ## Extras
-- `CODE/EXTRAS/nano_medidor_corriente/`: medidor de corriente con Arduino Nano + INA228 + OLED.
+- `CODE/Arduino Nano/nano_medidor_corriente/`: medidor de corriente con Arduino Nano + INA228 + OLED.
   - El botón en D5 cambia de vista; mantenerlo apretado reinicia la medición.
   - Por Serial manda `I:x,Imed:y,Imax:z,Imin:w`.
-- `CODE/EXTRAS/esp32s2_sdi12_web/`: gestor SDI-12 por WiFi para ESP32-S2 (TX GPIO10, RX GPIO11). Usa la misma red y el mismo portal que la 0.2.2.
-- `CODE/TEST/test_i2c_oled_c3/`: prueba de I2C y OLED para el ESP32-C3.
+- `CODE/S2/esp32s2_sdi12_web/`: gestor SDI-12 por WiFi para ESP32-S2 (TX GPIO10, RX GPIO11). Usa la misma red y el mismo portal que la 0.2.2.
+- `CODE/C3 & C3 Pro/TEST/test_i2c_oled_c3/`: prueba de I2C y OLED para el ESP32-C3.
+
+## Reorganización de `CODE/` (junto con la 0.1.8)
+- Las carpetas se ordenan por MCU. Los archivos no cambiaron, solo de lugar:
+  - `CODE/Vx.y.z` de las 0.1.x → `CODE/C3 & C3 Pro/Vx.y.z`.
+  - `CODE/TEST/test_i2c_oled_c3` → `CODE/C3 & C3 Pro/TEST/test_i2c_oled_c3`.
+  - `CODE/V0.2.0`: el C6 → `CODE/C6/V0.2.0`; el S3 → `CODE/S3/V0.2.0`.
+  - `CODE/V0.2.1` y `CODE/V0.2.2` → `CODE/S3/`.
+  - `CODE/EXTRAS/esp32s2_sdi12_web` → `CODE/S2/esp32s2_sdi12_web`.
+  - `CODE/EXTRAS/nano_medidor_corriente` → `CODE/Arduino Nano/nano_medidor_corriente`.
 
 ## Documentos
 - `DOCS/QC_LemBot_Manual_v0.1.4.docx`: manual de usuario.
