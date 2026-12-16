@@ -7,6 +7,29 @@ Convenciones:
 - El encabezado de cada `.ino` indica el MCU para el que está hecho.
 - Nombres de archivo del S3: `esp-s3-v0.2.x`.
 
+## 0.1.10 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
+Carpeta `CODE/C3 & C3 Pro/V0.1.10/tester_esp32_v0_1_10/`, con `tester_esp32_v0_1_10.ino` e `index_html.h` en la misma carpeta. El firmware compilado está en `CODE/C3 & C3 Pro/V0.1.10/bin/`; su `README.md` explica cómo cargarlo con esptool. Mismo pinout que la 0.1.9, sin el SHT10.
+- **El menú serie sale solo al arrancar.** El USB serie imprime un encabezado con la versión del firmware, "Arrancando...", lo que se detectó y el menú principal. No hace falta escribir `menu`.
+  - Lo del arranque queda en un buffer de 2 KB hasta que la PC lee el puerto.
+  - Si el monitor serie se abre después, el equipo intenta detectarlo (la PC empieza a pedir datos por el USB) y vuelve a imprimir el encabezado y la pantalla actual. Si recién llegó un comando, solo sale su respuesta.
+  - Enter siempre repite la pantalla, por si no aparece nada.
+- **CR+LF al final de cada línea** del USB serie. Antes era solo LF, y en PuTTY, Tera Term y las terminales web el texto salía en escalera.
+- **Terminales que envían cada tecla** (PuTTY, Tera Term, `arduino-cli monitor`, terminales web):
+  - El equipo muestra lo que se escribe, Backspace borra y Enter (CR solo) ejecuta.
+  - Sin Enter, el comando se toma a los 1,5 s (a los 5 s si la terminal ya mandó algún Enter).
+  - Las flechas, las teclas F y las otras teclas especiales (secuencias ESC) se ignoran.
+  - Si mientras se escribe llega una línea de datos, una pantalla nueva o algo del UART Monitor, sale en su propia línea y lo escrito se vuelve a mostrar debajo.
+  - Con el monitor del IDE (manda la línea entera al pulsar Enter) todo sigue igual, con el eco `> 12`.
+- **Se quitó el SHT10.** No se va a usar porque en la placa comparte pines con buses que ya están ocupados. En la 0.1.9 usaba GP7 (el SDI-12 TX) y GP10.
+  - Se quitó de Temp & Hum, Datos RAW, el menú serie, la web (botón "Leer SHT10", su fila y `/api/sht10`) y el JSON (`s10t`, `s10h`).
+  - Weather-QC compara el SHT30 con el BME280 (±3 °C y ±10 %). Ya no usa GP6/GP7: arranca aunque el bus SDI-12 esté tomado, y una tarea SDI-12 de la web sigue mientras corre.
+  - Sense-QC sigue esperando a que se libere el bus, porque usa GP6/GP7.
+  - GP10 queda libre (Pinout: "GP4, GP10 y GP21 libres"). Ya no hace falta la librería SHT1x.
+- UART Monitor: un LF solo o un CR solo se reenvían como CR+LF. Con CR+LF ya no queda una línea vacía entre líneas en la pantalla y en la web.
+- Compilar con "USB CDC On Boot: Disabled" da un error que pide elegir "Enabled". Sin CDC, el menú saldría por la UART0 y el USB quedaría mudo.
+- La pantalla de bienvenida, el menú serie y la web toman la versión de `FW_VERSION`.
+- Interno: `serialHostTick()` ve si la PC lee el puerto (tokens IN del endpoint de la consola USB). `serEchoBreak()` y `serEchoRedraw()` mantienen en su línea lo que se escribe tecla a tecla.
+
 ## 0.1.9 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
 Carpeta `CODE/C3 & C3 Pro/V0.1.9/tester_esp32_v0_1_9/`, con `tester_esp32_v0_1_9.ino` e `index_html.h` en la misma carpeta. Mismo pinout y misma web que la 0.1.8.
 - **Menú completo por el USB serie** (115200 baudios). Funciona con o sin pantalla y sin WiFi. Es el mismo menú del equipo, con números:
