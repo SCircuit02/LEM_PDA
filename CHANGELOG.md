@@ -7,6 +7,26 @@ Convenciones:
 - El encabezado de cada `.ino` indica el MCU para el que está hecho.
 - Nombres de archivo del S3: `esp-s3-v0.2.x`.
 
+## 0.1.9 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
+Carpeta `CODE/C3 & C3 Pro/V0.1.9/tester_esp32_v0_1_9/`, con `tester_esp32_v0_1_9.ino` e `index_html.h` en la misma carpeta. Mismo pinout y misma web que la 0.1.8.
+- **Menú completo por el USB serie** (115200 baudios). Funciona con o sin pantalla y sin WiFi. Es el mismo menú del equipo, con números:
+  - Enter (o `?`) repite la pantalla actual. `0` vuelve. `menu` va al menú principal desde cualquier pantalla, igual que el botón del encoder.
+  - Cada número hace lo mismo que el botón de esa pantalla. Cada pantalla se imprime al entrar, por los botones, la web o un comando. Así la pantalla y el monitor serie muestran siempre lo mismo.
+  - Menú principal: las 12 opciones, la batería, la red, si hay pantalla, el estado de los sensores y lo que corre en segundo plano.
+  - Corriente: `1` reinicia la medición (no durante una descarga) y `2` imprime las muestras.
+  - Sense-QC y Weather-QC: `1` inicia o repite la prueba. Si no puede, dice por qué: otra prueba en curso, INA228 sin respuesta o bus SDI-12 tomado. Mientras la prueba corre, sale una línea por segundo. Al terminar, sale el resultado con el detalle. `0` cancela.
+  - Descarga Bat: `1` inicia. Sale una línea por segundo (`t_s;V;I;mAh;mWh`). `0` la para y muestra el resultado: BUENA, REGULAR o MALA, mAh, mWh, corriente pico y duración.
+  - Soil-QC: con cada dato nuevo de la sonda sale una línea con los promedios y los extremos.
+  - Config: el número del ítem lo edita. Se escribe el valor nuevo, con coma o punto decimal, y se revisa el rango (el mismo de la web). `d` = valor por defecto, `-` = cancelar. WiFi inicio acepta ON/OFF o 1/0. `14` (RESET ALL) pide confirmación con `s`.
+  - Pinout: el conector de la placa y los GPIO, en texto.
+  - WiFi: la red, la clave, la IP y el estado. `1` enciende o apaga la red. Al elegir la opción, la red se enciende, igual que en la pantalla.
+  - Corriente, Datos RAW, Temp & Hum, UART Monitor y SDI-12 imprimen los mismos datos que en la 0.1.8. La línea `# ...` del comienzo es ahora el encabezado `=== n) Nombre ===` de la pantalla.
+  - Cada comando recibido sale con eco (`> 10`). Una opción que no existe dice "Opcion no valida" y repite la pantalla.
+  - Sirve con cualquier fin de línea (NL, CR, ambos o ninguno). Sin fin de línea, el comando se toma a los 300 ms. Con un terminal que envía cada tecla (por ejemplo PuTTY), espera el Enter, y la tecla de borrar funciona.
+- Las líneas con 2 o más `,` o `;` siguen siendo datos de la sonda DFM, en cualquier pantalla. Una línea de más de 40 caracteres sin separadores se ignora.
+- SDI-12 por serie: ya no imprime "SDI-12 cerrado" al salir; sale el menú principal. El `> ` que salía después de cada menú se quitó; ahora `> ` marca el eco.
+- Interno: `configValue()` da el valor de cada ítem de Config a la pantalla, al encoder y a la serie. `goMainMenu()` hace lo del botón del encoder, y `menu` lo usa también.
+
 ## 0.1.8 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
 Carpeta `CODE/C3 & C3 Pro/V0.1.8/tester_esp32_v0_1_8/`, con `tester_esp32_v0_1_8.ino` e `index_html.h` en la misma carpeta. Mismo pinout que la 0.1.7.
 - **Red WiFi al encender**: ítem nuevo "WiFi inicio" en Config, que se guarda en la EEPROM.
