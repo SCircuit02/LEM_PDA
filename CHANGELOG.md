@@ -8,7 +8,7 @@ Convenciones:
 - Nombres de archivo del S3: `esp-s3-v0.2.x`.
 
 ## 0.1.11 - ESP32-C3 SuperMini (normal o "Pro") con pantalla, botones y web
-Carpeta `CODE/C3 & C3 Pro/V0.1.11/tester_esp32_v0_1_11/`, con `tester_esp32_v0_1_11.ino` e `index_html.h` en la misma carpeta. El firmware compilado está en `CODE/C3 & C3 Pro/V0.1.11/bin/`. La guía para actualizar los equipos por WiFi está en `DOCS/Guia_OTA_QC_LemBot_C3.md`. Mismo pinout que la 0.1.10.
+Carpeta `CODE/C3 & C3 Pro/V0.1.11/tester_esp32_v0_1_11/`, con `tester_esp32_v0_1_11.ino` e `index_html.h` en la misma carpeta. El firmware compilado está en `CODE/C3 & C3 Pro/V0.1.11/bin/`. La guía para actualizar los equipos por WiFi está en `DOCS/Guia_OTA_QC_LemBot_C3.md`. El manual de usuario de esta versión es `DOCS/QC_LemBot_Manual_v0.1.11.docx`. Mismo pinout que la 0.1.10.
 - **Actualización por WiFi (OTA)** desde la página web: pestaña Equipo > "Actualizar firmware (por WiFi)".
   - Eliges el `_app_0x10000.bin` de la carpeta `bin/` (o el `.ino.bin` de "Exportar binario compilado") y escribes la clave. Por defecto, la clave es la misma de la red WiFi (`OTA_CLAVE`).
   - La página revisa el archivo antes de enviarlo: que sea una app del ESP32-C3 con la marca de OTA del tester, y su versión. Avisa si el archivo tiene la misma versión que el equipo o una más vieja.
@@ -235,5 +235,6 @@ Archivo `CODE/C3 & C3 Pro/V0.1.0.1/tester_esp32_v0_1_0_1.ino`.
 
 ## Documentos
 - `DOCS/Guia_OTA_QC_LemBot_C3.md`: cómo actualizar los tester C3 por WiFi (OTA), desde la 0.1.11.
-- `DOCS/QC_LemBot_Manual_v0.1.4.docx`: manual de usuario.
+- `DOCS/QC_LemBot_Manual_v0.1.11.docx`: manual de usuario del firmware 0.1.11 (C3 y C3 Pro). Describe todas las funciones: pantalla y botones, página web, menú por el USB serie, actualización por WiFi, LED de estado, parámetros, pinout y solución de problemas.
+- `DOCS/QC_LemBot_Manual_v0.1.4.docx`: manual de usuario del firmware 0.1.4. Queda como historial.
 - `DOCS/QC_LemBot_Pinout_v0.2.0_ESP32-S3.docx`: pinout del S3.
